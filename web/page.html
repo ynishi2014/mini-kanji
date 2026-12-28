@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>手書き文字読み取り</title>
+<style>
+:root{--ink:#1c2430;--sub:#667085;--line:#d5dae3;--paper:#fff;--bg:#f3f5f8;--main:#1f5fbf}
+@media (prefers-color-scheme:dark){:root{--ink:#e8ebf0;--sub:#9aa4b2;--line:#3a4352;--paper:#1b212b;--bg:#12161d;--main:#7fb0ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Yu Gothic UI","Hiragino Sans",sans-serif}
+main{max-width:460px;margin:auto;padding:14px 16px 32px}
+#out{width:100%;font-size:22px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+#cand{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:10px 0}
+#cand button{font-size:26px;line-height:1;padding:10px 0;min-height:48px}#cand button:first-child{border-color:var(--main);color:var(--main)}
+button{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;cursor:pointer;padding:8px 14px}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--main);outline-offset:1px}
+canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper);border:1px solid var(--line);border-radius:10px;touch-action:none;cursor:crosshair}
+.row{display:flex;gap:8px;margin-top:10px}.row button{flex:1}
+#info{color:var(--sub);font-size:14px;min-height:1.6em;margin-top:8px}#ask{display:none;align-items:center;gap:14px;margin:0 0 10px}#ask b{font-size:44px;line-height:1.1;font-weight:500}
+#mode{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}@media (max-width:420px){#mode{grid-template-columns:repeat(3,1fr)}}details{margin-top:18px;color:var(--sub);font-size:13px}details a{color:inherit}#mode button{padding:8px 2px}#mode button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:600}
+.test #mode{display:none}.test #ask{display:flex}.test #out,.test #cand{display:none}
+</style></head><body><main>
+<input id="out" aria-label="入力した文字" placeholder="ここに文字が入ります">
+<div id="mode" class="row" role="group" aria-label="読み取る文字の種類"><button data-m="all">すべて</button><button data-m="hira">ひらがな</button><button data-m="kata">カタカナ</button><button data-m="num">数字</button><button data-m="let">英字</button><button data-m="sym">記号</button></div>
+<div id="ask"><b id="want"></b><span id="left"></span></div>
+<div id="cand"></div>
+<canvas id="c"></canvas>
+<div class="row"><button id="undo">1画戻す</button><button id="clear">消す</button><button id="next">次の字へ</button></div>
+<div id="info"></div>
+<div class="row"><button id="test">試し書きで正解率を測る</button></div>
+<!--CREDITS-->
+</main><script>
+/*READER*/
+/*WASMJS*/
+const MODEL="/*MODEL*/",SMALL=/*SMALL*/,SAME=/*SAME*/;
+const $=i=>document.getElementById(i),f16=h=>{const s=h>>15?-1:1,e=h>>10&31,f=h&1023;return e?s*2**(e-15)*(1+f/1024):s*2**-14*f/1024};
+function unpack(){
+  const b=Uint8Array.from(atob(MODEL),c=>c.charCodeAt(0)),v=new DataView(b.buffer),n=v.getUint32(0,true),h=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let p=4+n;
+  for(const l of h.net){const S=[];l.b=new Float32Array(l.o);for(let i=0;i<l.o;i++,p+=2)S.push(f16(v.getUint16(p,true)));for(let i=0;i<l.o;i++,p+=2)l.b[i]=f16(v.getUint16(p,true));
+    const c=(l.t=='d'?1:l.i)*l.k*l.k,N=c*l.o;l.w=new Float32Array(N);for(let i=0;i<N;i++)l.w[i]=S[i/c|0]*(l.n==8?v.getInt8(p+i):(b[p+(i>>1)]>>(i&1?4:0)&15)-8);p+=l.n==8?N:N+1>>1}
+  return h}
+const H=unpack(),K=[...H.classes];let engine='WebAssembly',net;try{net=wasmNet(Uint8Array.from(atob("/*WASM*/"),c=>c.charCodeAt(0)),H.net)}catch(e){engine='JavaScript';net=x=>run(H.net,x)}      // old browsers without WebAssembly SIMD still work, only slower
+function read(strokes){const y=net(maps(strokes)),m=Math.max(...y);let z=0;const e=Array.from(y,v=>{v=Math.exp(v-m);z+=v;return v});return e.map((v,i)=>[K[i],v/z]).sort((a,b)=>b[1]-a[1])}
+const IN={all:()=>true,hira:c=>c>='ぁ'&&c<='ゖ',kata:c=>c>='ァ'&&c<='ー',num:c=>c>='0'&&c<='9',let:c=>/^[A-Za-z]$/.test(c),sym:c=>!/^[0-9A-Za-zぁ-ゖァ-ヶ一-龥𠮟〇]$/u.test(c)};let mode='all';
+const mem=c=>[...(SAME.find(g=>g[0]==c)||c)];
+// Same shape, different character: size and place in the frame decide which one comes first
+function order(c,B){const m=mem(c);if(!B)return m;
+  if(c=='o')return[...(B.s<.25?'。oO〇○':B.s<.5?'oO〇○。':'O〇○o。')];
+  if(c=='ー')return[...(B.y>.82?'_ー一-':B.s<.35?'-ー一_':'ー一-_')];
+  if(m.length>1&&/[a-z]/.test(c)&&c!='l'&&B.s>=.5)return[m[1],c,...m.slice(2)];
+  const s=m.flatMap(d=>Object.keys(SMALL).filter(k=>SMALL[k]==d&&'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョ'.includes(k)));return B.s<.45?[...s,...m]:[...m,...s]}
+function dots(S,B){                                           // one small stroke: punctuation, which the network does not know
+  if(S.length!=1||B.s>=.22)return[];const p=S[0],e=p[p.length-1],x=e[0]-p[0][0],y=e[1]-p[0][1];let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+  if(B.s<.05)return[...(B.y>.62?'.。、・':'・.。、')];if(n>2.2*Math.hypot(x,y))return B.y>.5?['。']:[];if(Math.abs(y)<.4*Math.abs(x))return[...'-ー_・'];if(B.y<.4)return[..."'、,"];return[...(x*y>0?'、,・':',、・')]}
+const place=S=>{const[a,b,c,d]=box(S);return{s:Math.max(c-a,d-b),y:(b+d)/2}};
+function only(r){if(mode=='all')return r;const q=r.filter(v=>mem(v[0]).some(IN[mode])),z=q.reduce((a,v)=>a+v[1],0)||1;return q.map(v=>[v[0],v[1]/z])}
+function names(r,S){const B=place(S),o=dots(S,B).filter(IN[mode]);for(const [c] of r.slice(0,8))o.push(...order(c,B).filter(IN[mode]));return [...new Set(o)].slice(0,8)}
+function look(all,S,m){const k=mode;mode=m;const n=names(only(all),S);mode=k;return n}
+const cv=$('c'),g=cv.getContext('2d');let S=[],cur=null,test=null;
+function draw(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(cv.width!=Math.round(r.width*d)){cv.width=cv.height=Math.round(r.width*d)}g.setTransform(cv.width,0,0,cv.width,0,0);g.clearRect(0,0,1,1);const q=getComputedStyle(document.body);
+  g.strokeStyle=q.getPropertyValue('--line');g.lineWidth=.003;g.setLineDash([.02,.02]);g.beginPath();g.moveTo(.5,0);g.lineTo(.5,1);g.moveTo(0,.5);g.lineTo(1,.5);g.stroke();g.setLineDash([]);
+  g.strokeStyle=q.color;g.lineWidth=.022;g.lineCap=g.lineJoin='round';for(const s of S){g.beginPath();g.moveTo(...s[0]);for(const p of s)g.lineTo(...p);g.lineTo(s[s.length-1][0]+1e-4,s[s.length-1][1]);g.stroke()}}
+function show(){draw();const B=$('cand');B.innerHTML='';$('undo').disabled=$('clear').disabled=$('next').disabled=!S.length;if(!S.length||test){for(let i=0;i<8;i++)B.append(Object.assign(document.createElement('button'),{disabled:true}));if(!test)$('info').textContent='枠の中に1文字ずつ、大きく書いてください';return}
+  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${engine}）`}
+function put(c){$('out').value+=c;S=[];show()}
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+cv.onpointerdown=e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);cur=[at(e)];S.push(cur);draw()};
+cv.onpointermove=e=>{if(!cur)return;for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])cur.push(at(q));draw()};
+cv.onpointerup=cv.onpointercancel=()=>{if(cur){cur=null;show()}};
+$('undo').onclick=()=>{S.pop();show()};$('clear').onclick=()=>{S=[];show()};
+$('next').onclick=()=>{if(!S.length)return;if(!test)return put(names(only(read(S)),S)[0]);
+  const all=read(S),c=test.q[test.i],w=(SAME.find(g=>g.includes(c))||c)[0],n=look(all,S,mode);test.a.push({want:c,top:n,rank:n.indexOf(c)+1||99,rankAll:look(all,S,'all').indexOf(c)+1||99,shape:only(all).findIndex(v=>v[0]==w)+1,strokes:S.map(s=>s.map(p=>p.map(v=>+v.toFixed(4))))});S=[];test.i++;ask()};
+function ask(){if(test.i<test.q.length){$('want').textContent=test.q[test.i];$('left').textContent=`${IN.let(test.q[test.i])?(test.q[test.i]<'a'?'（大文字）':'（小文字）'):''}を、普段の書き方で書いてください（${test.i+1}/${test.q.length}）`;show();return}
+  const a=test.a,k=n=>a.filter(v=>v.rank<=n).length,bad=a.filter(v=>v.rank>1).map(v=>`${v.want}→${v.top[0]}`);test=null;document.body.className='';show();$('test').textContent='もう一度測る';$('info').innerHTML='';$('info').append(`${a.length}字中 ${k(1)}字が1番目で正解（${Math.round(k(1)/a.length*100)}％）、候補8個の中なら ${k(8)}字。`+(mode=='all'?'':`「すべて」から選んだ場合は ${a.filter(v=>v.rankAll==1).length}字。`)+(bad.length?`間違い：${bad.join('、')}`:''));
+  if(location.protocol=='http:')fetch('/save',{method:'POST',body:JSON.stringify({agent:navigator.userAgent,mode,answers:a})}).then(r=>{if(r.ok)$('info').append('（記録を保存しました）')}).catch(()=>{})}
+$('test').onclick=()=>{if(test){test=null;document.body.className='';S=[];$('test').textContent='試し書きで正解率を測る';show();return}
+  const pick=(s,n)=>{s=[...s];const o=[];while(o.length<n)o.push(...s.splice(Math.random()*s.length|0,1));return o},of=(a,b)=>K.filter(c=>c>=a&&c<=b);
+  const base='あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん',Q={hira:()=>pick(base,46),kata:()=>pick([...base].map(c=>String.fromCharCode(c.charCodeAt(0)+96)),46),num:()=>pick('01234567890123456789',20),let:()=>pick([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'],40),sym:()=>pick([...'「」()[]!?:;<>+-=×÷%¥$@#&*~/〒→←↑↓○△□☆※…々、。'],30)};
+  test={q:Q[mode]?Q[mode]():pick([...pick(of('0','9'),4),...pick(of('ぁ','ん'),10),...pick(of('ァ','ヴ'),8),...pick(K.filter(c=>c>='一'&&c<='龥'),18)],40),i:0,a:[]};S=[];document.body.className='test';$('test').textContent='やめる';$('info').textContent='書き終わったら「次の字へ」を押してください。判定は最後に出ます';ask()};
+for(const b of $('mode').children)b.onclick=()=>{mode=b.dataset.m;for(const x of $('mode').children)x.setAttribute('aria-pressed',x==b);show()};
+$('mode').firstChild.setAttribute('aria-pressed',true);for(const x of [...$('mode').children].slice(1))x.setAttribute('aria-pressed',false);
+addEventListener('resize',draw);show();
+</script></body></html>
