@@ -1,13 +1,13 @@
 # mini-kanji
 
-画面に書いた文字を1つ読み取る、とても小さなモデルです。常用漢字、ひらがな、カタカナ、数字、英字、記号に対応し、**HTML1ファイル（285KB）だけで動きます。** 通信はしません。書いた字がどこかへ送られることもありません。
+日本語 | [English](README.en.md)
 
-*A tiny on-device recogniser for single handwritten characters: 2,136 joyo kanji, kana, digits, Latin letters and symbols, in one 285 KB HTML file. English summary at the end.*
+画面に書いた文字を1つ読み取る、とても小さなモデルです。常用漢字、ひらがな、カタカナ、数字、英字、記号に対応し、**HTML1ファイル（285KB）だけで動きます。** 通信はしません。書いた字がどこかへ送られることもありません。
 
 **試す：https://ynishi2014.github.io/mini-kanji/**
 
 - モデルの重みは約33万5千個、4ビットに圧縮して197KB
-- 計算はWebAssembly（SIMD）で、1文字あたり約2ミリ秒（開発に使ったPCでの平均）。対応していないブラウザではJavaScriptで動きます
+- 計算はWebAssembly（SIMD）で、1文字あたり数ミリ秒。JavaScriptだけの場合の7〜8倍の速さです。PCのCPUを6分の1の速さに制限しても、約0.02〜0.03秒でした。対応していないブラウザではJavaScriptで動きます
 - 個人の実験として、ほとんどをAI（Claude）に作ってもらいました
 
 ## 成績
@@ -32,6 +32,9 @@
 - 「0」と「O」、「1」と「l」のように形が同じ字は、1文字だけでは区別できません。上のボタンで種類を選ぶか、候補から選んでください。
 
 紙に書いた字の写真は読めません。線を引いた向きを使うためです。
+
+## サイトに組み込む
+`index.html` の `<script>` に、必要なものが全部入っています。外部の部品もサーバーも使いません。文字を読むのは `read(strokes)` です。1画を `[x, y]` の点の配列にして、画の配列を渡すと、`[文字, 確信度]` の一覧が確信度の高い順に返ります。大きさと位置による並べ替え（「つ」と「っ」など）は `names()` が行います。組み込むときは、下の「ライセンス」の出典表示も一緒に載せてください。
 
 ## しくみ
 1. ペンの線を、引いた向きごとの8枚の小さな絵（48×48）にします。書く順番は使いません。
@@ -73,6 +76,3 @@ cd .. && python build.py model.bin index.html
 - [UJI Pen Characters (Version 2)](https://doi.org/10.24432/C5FG8S)、F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar、CC BY 4.0
 - [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group、CC BY-SA 4.0（常用漢字の一覧）
 - 手書き風フォント（SIL Open Font License 1.1。フォント自体は含みません）：Hachi Maru Pop、Iansui、Kiwi Maru、Klee One、LXGW WenKai TC、New Tegomin、Potta One、Yomogi、Yuji Boku、Yuji Mai、Yuji Syuku、Yusei Magic、Zen Kurenaido
-
-## English
-One HTML file recognises a single handwritten character from pen strokes (not from photos). It was trained without any real handwritten kanji or kana: KanjiVG strokes are bent onto 13 handwriting fonts and distorted at random; digits, letters and some symbols also come from real pen data. The network sees eight 48×48 maps, one per stroke direction, and ignores stroke order. Kanji and kana were tested on only three, mostly neat, writers, so expect lower accuracy on casual writing. Code: MIT. Model weights: CC BY-SA 4.0, with the attributions listed above.
