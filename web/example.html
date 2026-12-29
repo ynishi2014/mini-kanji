@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mini-kanji 組み込みの見本</title>
+<style>
+  body { font: 16px/1.6 sans-serif; max-width: 640px; margin: 1rem auto; padding: 0 1rem }
+  canvas { display: block; max-width: 100%; border: 1px solid #888; background: #fff; touch-action: none }
+  p { min-height: 2em; font-size: 1.5rem; margin: .3rem 0 }
+</style>
+<h1>組み込みの見本</h1>
+<h2>1文字ずつ</h2>
+<canvas id="box" width="240" height="240"></canvas><p id="chars"></p><button id="clear1">消す</button>
+<h2>続けて書く</h2>
+<canvas id="sheet" width="640" height="150"></canvas><p id="text"></p><button id="clear2">消す</button>
+
+<script type="module">
+import { createCharReader } from './mini-kanji-char.js';
+import { createLineReader } from './mini-kanji-line.js';
+const $ = id => document.getElementById(id);
+
+// Collects what is drawn on a canvas as strokes and calls done(strokes) after every stroke
+function pen(canvas, clear, done) {
+  const g = canvas.getContext('2d'); let strokes = [], stroke = null;
+  g.lineWidth = 5; g.lineCap = g.lineJoin = 'round';
+  const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };
+  const line = p => { const q = stroke[stroke.length - 1]; g.beginPath(); g.moveTo(...q); g.lineTo(...p); g.stroke(); stroke.push(p); };
+  canvas.onpointerdown = e => { if (stroke) return; canvas.setPointerCapture(e.pointerId); stroke = [at(e)]; line(at(e)); };
+  canvas.onpointermove = e => { if (stroke) line(at(e)); };
+  canvas.onpointerup = canvas.onpointercancel = () => { if (!stroke) return; strokes.push(stroke); stroke = null; done(strokes); };
+  clear.onclick = () => { strokes = []; stroke = null; g.clearRect(0, 0, canvas.width, canvas.height); done(strokes); };
+}
+
+const one = createCharReader();
+pen($('box'), $('clear1'), strokes => { $('chars').textContent = one.read(strokes, { frame: [0, 0, 240] }).map(r => r.char).join(' '); });
+
+const line = createLineReader();
+pen($('sheet'), $('clear2'), async strokes => { const r = await line.read(strokes); if (r) $('text').textContent = r.text; });
+</script>
+</html>

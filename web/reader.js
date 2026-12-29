@@ -19,8 +19,10 @@ function maps(strokes) {
     for (let t = 0; t < T; t++) { const x = lim(ax + dx * (t + .5) / T), y = lim(ay + dy * (t + .5) / T), v = n / T; add(d, x, y, v * (1 - f)); add((d + 1) % 8, x, y, v * f); }
   }
   const k = [-2, -1, 0, 1, 2].map(i => Math.exp(-i * i / (2 * .75 * .75))), z = k.reduce((a, b) => a + b), t = new Float32Array(8 * G * G), r = new Float32Array(8 * G * G);
-  for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { let v = 0; for (let i = -2; i < 3; i++) if (x + i >= 0 && x + i < G) v += k[i + 2] * o[(d * G + y) * G + x + i]; t[(d * G + y) * G + x] = v / z; }
-  for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { let v = 0; for (let i = -2; i < 3; i++) if (y + i >= 0 && y + i < G) v += k[i + 2] * t[(d * G + y + i) * G + x]; r[(d * G + y) * G + x] = Math.min(1, v / z * 1.6); }
+  const u = k.map(v => v / z);                                // blur: every point spreads to its neighbours, first sideways, then up and down; empty places cost nothing
+  for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0, q = (d * G + y) * G; x < G; x++) { const v = o[q + x]; if (v) for (let i = Math.max(-2, -x), e = Math.min(2, G - 1 - x); i <= e; i++) t[q + x + i] += u[i + 2] * v; }
+  for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0, q = (d * G + y) * G; x < G; x++) { const v = t[q + x]; if (v) for (let i = Math.max(-2, -y), e = Math.min(2, G - 1 - y); i <= e; i++) r[q + x + i * G] += u[i + 2] * v; }
+  for (let i = 0; i < r.length; i++) if (r[i]) r[i] = Math.min(1, r[i] * 1.6);
   return r;
 }
 // Layers: {t:'c' ordinary | 'p' 1x1 | 'd' depthwise, i, o, k, s, r relu, w weights, b biases, a: 1 = keep this input for a shortcut, 2 = add it back}
@@ -46,4 +48,4 @@ function run(net, x) {
   }
   return x;
 }
-if (typeof module != 'undefined') module.exports = { maps, run, box };
+if (typeof module != 'undefined') module.exports = { resample, box, maps, run };

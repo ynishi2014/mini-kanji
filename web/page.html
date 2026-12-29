@@ -14,55 +14,44 @@ canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper);border:1p
 #info{color:var(--sub);font-size:14px;min-height:1.6em;margin-top:8px}#ask{display:none;align-items:center;gap:14px;margin:0 0 10px}#ask b{font-size:44px;line-height:1.1;font-weight:500}
 #mode{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}@media (max-width:420px){#mode{grid-template-columns:repeat(3,1fr)}}details{margin-top:18px;color:var(--sub);font-size:13px}details a{color:inherit}#mode button{padding:8px 2px}#mode button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:600}
 .test #mode,.test #jl{display:none}#jl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}#jl input{width:20px;height:20px}.test #ask{display:flex}.test #out,.test #cand{display:none}
-</style></head><body><main>
+#way{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:12px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}#way button{border:0;border-radius:0;padding:10px 4px;background:none}#way button[aria-pressed=true]{background:var(--main);color:var(--paper);font-weight:600}.test #way{display:none}
+[data-way=on] #one,[data-way=one] #on{display:none}[data-way=on] main{max-width:820px}#sheet{aspect-ratio:auto;height:clamp(170px,28vw,230px)}
+#said{display:flex;overflow-x:auto;height:56px;align-items:center;margin:8px 0 6px;font-size:28px;line-height:1.2;white-space:nowrap}#said button{font-size:inherit;line-height:inherit;border:0;border-bottom:2px solid transparent;border-radius:4px 4px 0 0;background:none;padding:6px 1px;min-width:32px;flex:none}#said button[aria-pressed=true]{border-color:var(--main);color:var(--main)}#said span{color:var(--sub);font-size:15px}
+#alt{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#alt:empty{display:none}#alt button{font-size:24px;line-height:1;min-width:48px;min-height:48px;padding:8px 10px}#hint{color:var(--sub);font-size:14px;min-height:1.6em;margin-top:8px}
+</style></head><body data-way="one"><main>
 <input id="out" aria-label="入力した文字" placeholder="ここに文字が入ります">
-<div id="mode" class="row" role="group" aria-label="読み取る文字の種類"><button data-m="all">すべて</button><button data-m="hira">ひらがな</button><button data-m="kata">カタカナ</button><button data-m="num">数字</button><button data-m="let">英字</button><button data-m="sym">記号</button></div>
+<div id="way" role="group" aria-label="書き方"><button data-w="one">1文字ずつ</button><button data-w="on">続けて書く</button></div>
+<section id="on"><div id="said" aria-live="polite"></div><canvas id="sheet"></canvas><div id="alt" role="group" aria-label="ほかの読み方"></div>
+<div class="row"><button id="back">1画戻す</button><button id="wipe">消す</button><button id="take">文に入れる</button></div><div id="hint"></div></section>
+<section id="one"><div id="mode" class="row" role="group" aria-label="読み取る文字の種類"><button data-m="all">すべて</button><button data-m="hira">ひらがな</button><button data-m="kata">カタカナ</button><button data-m="num">数字</button><button data-m="let">英字</button><button data-m="sym">記号</button></div>
 <label id="jl"><input type="checkbox" id="joint" checked>まとめて読む（前後の文字から読み直す）</label>
 <div id="ask"><b id="want"></b><span id="left"></span></div>
 <div id="cand"></div>
 <canvas id="c"></canvas>
 <div class="row"><button id="undo">1画戻す</button><button id="clear">消す</button><button id="next">次の字へ</button></div>
 <div id="info"></div>
-<div class="row"><button id="test">試し書きで正解率を測る</button></div>
+<div class="row"><button id="test">試し書きで正解率を測る</button></div></section>
 <!--CREDITS-->
-</main><script>
-/*READER*/
-/*WASMJS*/
+</main><script id="engine">
+/*CORE*/
+/*CHARJS*/
 /*LINEJS*/
-const LR=lineReader(Uint8Array.from(atob("/*LM*/"),c=>c.charCodeAt(0))),MODEL="/*MODEL*/",SMALL=/*SMALL*/,SAME=/*SAME*/;
-const $=i=>document.getElementById(i),f16=h=>{const s=h>>15?-1:1,e=h>>10&31,f=h&1023;return e?s*2**(e-15)*(1+f/1024):s*2**-14*f/1024};
-function unpack(){
-  const b=Uint8Array.from(atob(MODEL),c=>c.charCodeAt(0)),v=new DataView(b.buffer),n=v.getUint32(0,true),h=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let p=4+n;
-  for(const l of h.net){const S=[];l.b=new Float32Array(l.o);for(let i=0;i<l.o;i++,p+=2)S.push(f16(v.getUint16(p,true)));for(let i=0;i<l.o;i++,p+=2)l.b[i]=f16(v.getUint16(p,true));
-    const c=(l.t=='d'?1:l.i)*l.k*l.k,N=c*l.o;l.w=new Float32Array(N);for(let i=0;i<N;i++)l.w[i]=S[i/c|0]*(l.n==8?v.getInt8(p+i):(b[p+(i>>1)]>>(i&1?4:0)&15)-8);p+=l.n==8?N:N+1>>1}
-  return h}
-const H=unpack(),K=[...H.classes];let engine='WebAssembly',net;try{net=wasmNet(Uint8Array.from(atob("/*WASM*/"),c=>c.charCodeAt(0)),H.net)}catch(e){engine='JavaScript';net=x=>run(H.net,x)}      // old browsers without WebAssembly SIMD still work, only slower
-function read(strokes){const y=net(maps(strokes)),m=Math.max(...y);let z=0;const e=Array.from(y,v=>{v=Math.exp(v-m);z+=v;return v});return e.map((v,i)=>[K[i],v/z]).sort((a,b)=>b[1]-a[1])}
+const SMALL=/*SMALL*/,SAME=/*SAME*/,MODEL="/*MODEL*/",WASM="/*WASM*/",LM="/*LM*/",makeLine=()=>freeReader({...engine(MODEL,WASM),same:SAME,small:SMALL,sizes:/*SIZES*/,geo:from64("/*GEO*/"),lm:lineReader(from64(LM))});
+</script><script>
+let LR,EN,K,CR;function warm(){if(EN)return;LR=lineReader(from64(LM));EN=engine(MODEL,WASM);K=EN.classes;CR=charReader({...EN,same:SAME,small:SMALL})}      // only when a box is written in; writing on has its own reader in the background
+const $=i=>document.getElementById(i),read=s=>CR.read(s);
 const IN={all:()=>true,hira:c=>c>='ぁ'&&c<='ゖ',kata:c=>c>='ァ'&&c<='ー',num:c=>c>='0'&&c<='9',let:c=>/^[A-Za-z]$/.test(c),sym:c=>!/^[0-9A-Za-zぁ-ゖァ-ヶ一-龥𠮟〇]$/u.test(c)};let mode='all';
-const mem=c=>[...(SAME.find(g=>g[0]==c)||c)];
-// Same shape, different character: size and place in the frame decide which one comes first
-function order(c,B){const m=mem(c);if(!B)return m;
-  if(c=='o')return[...(B.s<.25?'。oO〇○':B.s<.5?'oO〇○。':'O〇○o。')];
-  if(c=='ー')return[...(B.y>.82?'_ー一-':B.s<.35?'-ー一_':'ー一-_')];
-  if(m.length>1&&/[a-z]/.test(c)&&c!='l'&&B.s>=.5)return[m[1],c,...m.slice(2)];
-  const s=m.flatMap(d=>Object.keys(SMALL).filter(k=>SMALL[k]==d&&'ぁぃぅぇぉっゃゅょゎァィゥェォッャュョ'.includes(k)));return B.s<.45?[...s,...m]:[...m,...s]}
-function dots(S,B){                                           // one small stroke: punctuation, which the network does not know
-  if(S.length!=1||B.s>=.22)return[];const p=S[0],e=p[p.length-1],x=e[0]-p[0][0],y=e[1]-p[0][1];let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
-  if(B.s<.05)return[...(B.y>.62?'.。、・':'・.。、')];if(n>2.2*Math.hypot(x,y))return B.y>.5?['。']:[];if(Math.abs(y)<.4*Math.abs(x))return[...'-ー_・'];if(B.y<.4)return[..."'、,"];return[...(x*y>0?'、,・':',、・')]}
-const place=S=>{const[a,b,c,d]=box(S);return{s:Math.max(c-a,d-b),y:(b+d)/2}};
-function only(r){if(mode=='all')return r;const q=r.filter(v=>mem(v[0]).some(IN[mode])),z=q.reduce((a,v)=>a+v[1],0)||1;return q.map(v=>[v[0],v[1]/z])}
-function names(r,S){const B=place(S),o=dots(S,B).filter(IN[mode]);for(const [c] of r.slice(0,8))o.push(...order(c,B).filter(IN[mode]));return [...new Set(o)].slice(0,8)}
+const allow=()=>mode=='all'?undefined:IN[mode],only=r=>CR.only(r,allow()),names=(r,S)=>CR.names(r,S,allow()),cands=(r,S)=>CR.cands(r,S,allow());
 function look(all,S,m){const k=mode;mode=m;const n=names(only(all),S);mode=k;return n}
 const cv=$('c'),g=cv.getContext('2d');let S=[],cur=null,test=null;
 function draw(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(cv.width!=Math.round(r.width*d)){cv.width=cv.height=Math.round(r.width*d)}g.setTransform(cv.width,0,0,cv.width,0,0);g.clearRect(0,0,1,1);const q=getComputedStyle(document.body);
   g.strokeStyle=q.getPropertyValue('--line');g.lineWidth=.003;g.setLineDash([.02,.02]);g.beginPath();g.moveTo(.5,0);g.lineTo(.5,1);g.moveTo(0,.5);g.lineTo(1,.5);g.stroke();g.setLineDash([]);
   g.strokeStyle=q.color;g.lineWidth=.022;g.lineCap=g.lineJoin='round';for(const s of S){g.beginPath();g.moveTo(...s[0]);for(const p of s)g.lineTo(...p);g.lineTo(s[s.length-1][0]+1e-4,s[s.length-1][1]);g.stroke()}}
 function show(){draw();const B=$('cand');B.innerHTML='';$('undo').disabled=!S.length&&!(J()&&L.length);$('undo').textContent=S.length||!J()?'1画戻す':'1字戻す';$('clear').disabled=$('next').disabled=!S.length;if(!S.length||test){for(let i=0;i<8;i++)B.append(Object.assign(document.createElement('button'),{disabled:true}));if(!test)$('info').textContent=J()?'枠の中に1文字ずつ書いて「次の字へ」。書き終わった字も、後ろの字を見て読み直します':'枠の中に1文字ずつ、大きく書いてください';return}
-  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of J()?ranked(r,S):names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${engine}）`}
+  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of J()?ranked(r,S):names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${EN.name}）`}
 function put(c){if(J()){L.push({c:[[c,0]],fixed:c});S=[];text();return show()}$('out').value+=c;S=[];show()}
 // Reading a line: every written character keeps its candidates; the whole line is read again with the text model (lm.js) after each one
 let L=[],base='';const J=()=>$('joint').checked,line=()=>LR.best(L,base),text=()=>{$('out').value=base+(L.length?line().join(''):'')};
-function cands(r,S){const B=place(S),o=[],t=Math.log(r[0][1]);dots(S,B).filter(IN[mode]).forEach((c,i)=>o.push([c,t-.05*i]));for(const [c,v] of r.slice(0,12))order(c,B).filter(IN[mode]).forEach((d,i)=>o.push([d,Math.log(v)-.05*i]));const seen=new Set();return o.filter(([c])=>!seen.has(c)&&seen.add(c))}
 function ranked(r,S){const prev=[...base,...(L.length?line():[])],ctx=prev.slice(-LR.k).map(c=>LR.ID.get(c)||0);while(ctx.length<LR.k)ctx.unshift(0);const lp=LR.logp(ctx);return cands(r,S).map(([c,v])=>[c,v+.7*(LR.ID.get(c)?lp[LR.ID.get(c)]:-9)]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(v=>v[0])}
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
 cv.onpointerdown=e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);cur=[at(e)];S.push(cur);draw()};
@@ -80,5 +69,30 @@ $('test').onclick=()=>{if(test){test=null;document.body.className='';S=[];$('tes
   test={q:Q[mode]?Q[mode]():pick([...pick(of('0','9'),4),...pick(of('ぁ','ん'),10),...pick(of('ァ','ヴ'),8),...pick(K.filter(c=>c>='一'&&c<='龥'),18)],40),i:0,a:[]};S=[];document.body.className='test';$('test').textContent='やめる';$('info').textContent='書き終わったら「次の字へ」を押してください。判定は最後に出ます';ask()};
 for(const b of $('mode').children)b.onclick=()=>{mode=b.dataset.m;for(const x of $('mode').children)x.setAttribute('aria-pressed',x==b);show()};
 $('mode').firstChild.setAttribute('aria-pressed',true);for(const x of [...$('mode').children].slice(1))x.setAttribute('aria-pressed',false);
-addEventListener('resize',draw);show();
+// Writing on: a wide sheet. After every stroke the whole line is read again in the background (back.js), so the pen never waits. Strokes are kept in sheet heights; off = how far the sheet has moved on
+const sh=$('sheet'),sg=sh.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');let BR=null,W=[],fix=[],res=null,off=0,pen=null,rect=null,sel=-1,wait=0,move=0,turn=0,shown=0,latest=Promise.resolve();
+const end=()=>Math.max(...W.map(s=>s.r[1])),wide=()=>sh.clientWidth/sh.clientHeight,spot=e=>[(e.clientX-rect.left)/rect.height+off,(e.clientY-rect.top)/rect.height];
+function trace(s){sg.beginPath();sg.moveTo(...s[0]);for(let i=1;i<s.length;i++)sg.lineTo(s[i][0],s[i][1]);sg.lineTo(s[s.length-1][0]+1e-4,s[s.length-1][1]);sg.stroke()}
+function paint(){const d=devicePixelRatio||1,w=Math.round(sh.clientWidth*d),h=Math.round(sh.clientHeight*d);if(!h)return;if(sh.width!=w||sh.height!=h){sh.width=w;sh.height=h}const q=getComputedStyle(document.body),main=q.getPropertyValue('--main'),ink=q.color,to=off+w/h;
+  sg.setTransform(h,0,0,h,-off*h,0);sg.clearRect(off,0,w/h,1);sg.lineCap=sg.lineJoin='round';sg.strokeStyle=q.getPropertyValue('--line');sg.lineWidth=.006;sg.setLineDash([.03,.03]);sg.beginPath();sg.moveTo(off,.84);sg.lineTo(to,.84);sg.stroke();sg.setLineDash([]);
+  sg.strokeStyle=main;sg.lineWidth=.016;if(res)res.chars.forEach((c,i)=>{if(c.box[2]<off||c.box[0]>to)return;sg.globalAlpha=i==sel?1:.45;sg.beginPath();sg.moveTo(c.box[0],.94);sg.lineTo(Math.max(c.box[2],c.box[0]+.02),.94);sg.stroke()});sg.globalAlpha=1;
+  const on=sel>=0&&res&&res.chars[sel]?new Set(res.chars[sel].strokes):null;sg.lineWidth=.02;W.forEach((s,k)=>{if(s.r&&(s.r[1]<off-.1||s.r[0]>to+.1))return;sg.strokeStyle=on&&on.has(k)?main:ink;trace(s)});sg.strokeStyle=ink}
+function tell(){const a=$('said'),b=$('alt');$('back').disabled=$('wipe').disabled=$('take').disabled=!W.length;b.innerHTML='';
+  if(!res||!res.text){a.textContent='';a.append(Object.assign(document.createElement('span'),{textContent:W.length?'':'下の枠に、左から右へ続けて書いてください'}));return paint()}
+  while(a.lastChild&&(a.lastChild.tagName!='BUTTON'||a.children.length>res.chars.length))a.lastChild.remove();                 // only what changed is touched
+  res.chars.forEach((c,i)=>{let t=a.children[i];if(!t){t=document.createElement('button');t.onclick=()=>{sel=sel==i?-1:i;tell()};a.append(t)}if(t.textContent!=c.c)t.textContent=c.c;t.setAttribute('aria-pressed',i==sel)});if(sel<0)a.scrollLeft=1e6;
+  if(sel>=0){const n=sel,q=res;BR.others(n).then(l=>{if(sel!=n||res!=q||!l)return;b.innerHTML='';for(const v of l.slice(0,10)){const t=document.createElement('button');t.textContent=v.text;t.onclick=()=>{const on=new Set(v.fixed.flatMap(f=>f.strokes));fix=[...fix.filter(f=>!f.strokes.some(k=>on.has(k))),...v.fixed];sel=-1;again()};b.append(t)}})}
+  paint()}
+function again(){const n=++turn;if(!W.length){res=null;shown=n;tell();$('hint').textContent='右端まで書くと紙が左へ動きます。青い線は文字の区切りです';return}
+  $('back').disabled=$('wipe').disabled=$('take').disabled=false;latest=BR.read(W,{before:$('out').value,fixed:fix}).then(r=>{if(!r||n<shown)return;shown=n;res=r;if(pen){res.chars.length&&(late=true);return}tell();$('hint').textContent=`読み直し ${r.ms.toFixed(0)}ミリ秒${r.engine=='JavaScript'?'（JavaScript）':''}。違う字は、押すと直せます`})}
+let late=false;                                                // an answer that came while the pen was down is shown when it lifts
+function slide(to){cancelAnimationFrame(move);if(still.matches){off=to;return paint()}const a=off,t0=performance.now(),f=t=>{const k=Math.max(0,Math.min(1,(t-t0)/180));off=a+(to-a)*k*(2-k);paint();if(k<1)move=requestAnimationFrame(f)};move=requestAnimationFrame(f)}
+sh.onpointerdown=e=>{if(e.button||pen)return;clearTimeout(wait);cancelAnimationFrame(move);sh.setPointerCapture(e.pointerId);rect=sh.getBoundingClientRect();if(sel>=0){sel=-1;tell()}pen=[spot(e)];pen.id=e.pointerId;W.push(pen);paint()};
+sh.onpointermove=e=>{if(!pen||e.pointerId!=pen.id)return;const c=e.getCoalescedEvents?.()??[];sg.beginPath();sg.moveTo(...pen[pen.length-1]);for(const q of c.length?c:[e]){const v=spot(q);pen.push(v);sg.lineTo(v[0],v[1])}sg.stroke()};      // only the new piece is drawn
+sh.onpointerup=sh.onpointercancel=e=>{if(!pen||e.pointerId!=pen.id)return;const x=pen.map(p=>p[0]);pen.r=[Math.min(...x),Math.max(...x)];pen=null;if(late){late=false;tell()}else if(x.length<3)paint();again();wait=setTimeout(()=>{if(!pen&&W.length&&end()-off>.72*wide())slide(end()-.25*wide())},350)};
+$('back').onclick=()=>{W.pop();fix=fix.filter(f=>!f.strokes.includes(W.length));sel=-1;res=null;again();const to=W.length?Math.max(0,Math.min(off,end()-.3*wide())):0;if(to!=off)slide(to);else paint()};
+const fresh=()=>{clearTimeout(wait);cancelAnimationFrame(move);W=[];fix=[];off=0;sel=-1;res=null;again()};$('wipe').onclick=fresh;$('take').onclick=async()=>{await latest;if(!res||!W.length)return;$('out').value+=res.text;base=$('out').value;L=[];fresh()};
+function way(w){document.body.dataset.way=w;for(const b of $('way').children)b.setAttribute('aria-pressed',b.dataset.w==w);base=$('out').value;L=[];if(w=='on'){BR=BR||backReader($('engine').textContent+';const FR=makeLine()',makeLine);again()}else{warm();show()}}
+for(const b of $('way').children)b.onclick=()=>way(b.dataset.w);
+addEventListener('resize',()=>{draw();paint()});way('one');
 </script></body></html>
