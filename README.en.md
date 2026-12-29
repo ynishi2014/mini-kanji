@@ -16,19 +16,22 @@ How often the first candidate was right. Every test character was written by a p
 | Test | Writers | All characters allowed | Limited to its kind |
 |---|---|---|---|
 | Mostly kanji, 2,382 characters (`tomoe`) | 1 | 99.4% | |
-| Kanji by a Japanese speaker, 250 (`native`) | 1 | 99.2% | |
-| Kanji by a learner, 250 (`learner`) | 1 | 100% | |
-| Digits, 3,498 (`digits`) | 14 | 97.3% | 99.3% |
-| Digits, 300 (`uji`) | 15 | 96.0% | 98.7% |
-| **Latin letters, 1,560 (`uji`)** | 15 | **73.5%** | **86.9%** |
-| Symbols, 360 (`uji`) | 15 | 96.7% | 98.9% |
+| Kanji by a Japanese speaker, 250 (`native`) | 1 | 99.6% | |
+| Kanji by a learner, 250 (`learner`) | 1 | 99.6% | |
+| Hiragana, 230 (`omni`) | 5 | 99.1% | 99.6% |
+| **Katakana, 225 (`omni`)** | 5 | **86.2%** | **89.3%** |
+| Digits, 3,498 (`digits`) | 14 | 97.0% | 99.5% |
+| Digits, 300 (`uji`) | 15 | 94.7% | 99.0% |
+| **Latin letters, 1,560 (`uji`)** | 15 | **72.6%** | **87.9%** |
+| Symbols, 360 (`uji`) | 15 | 95.0% | 97.8% |
 
-For letters, pairs that differ only in size, such as "c" and "C", count as the same shape. With all characters allowed, "o" is often read as "0" and "l" as "1", so **switch to the letter mode (英字) for letters.** The page shows eight candidates, and the right letter is nearly always among them (97.5% within the first five in letter mode).
+For letters, pairs that differ only in size, such as "c" and "C", count as the same shape. With all characters allowed, "o" is often read as "0" and "l" as "1", so **switch to the letter mode (英字) for letters.** The page shows eight candidates, and the right letter is nearly always among them (97.8% within the first five in letter mode).
 
 Please keep in mind:
-- **Only three people wrote the kanji and kana, mostly neatly.** Expect lower accuracy on everyday, hurried writing.
-- **Katakana and some symbols (arrows, Japanese brackets and so on) have hardly been tested on real handwriting.**
-- I looked at the scores of every test except `uji` while deciding how to train, so they may be slightly optimistic. The 15 `uji` writers were kept aside until the model had been chosen, with two exceptions: their digits were used once to try an earlier version, and the adjustment that favours digits over letters was added after this test showed that digits were weak (its strength was set on other writers).
+- **Only three people wrote the kanji, mostly neatly.** Expect lower accuracy on everyday, hurried writing.
+- **Katakana that look alike, such as ソ and ン or ツ and シ, are a weak point.** Voiced kana (が, パ and so on) and some symbols (arrows, Japanese brackets and so on) have hardly been tested on real handwriting.
+- I looked at the scores of `tomoe`, `native`, `learner` and `digits` while deciding how to train, so they may be slightly optimistic. The writing of the 5 `omni` writers and the 15 `uji` writers was used neither for training nor for choosing settings. However, earlier versions were measured on these tests, and the training was changed after they showed that kana, and digits against letters, were weak.
+- In the first published version (also 2026-12-29), the same five people's hiragana scored 87.4% and katakana 50.2%.
 - Characters with the same shape, such as "0" and "O" or "1" and "l", cannot be told apart one at a time. Choose the kind with the buttons, or pick from the candidates.
 
 Photos of writing on paper will not work, because the model uses the direction in which each stroke was drawn.
@@ -41,7 +44,7 @@ The `<script>` in `index.html` contains everything; there are no external librar
 2. A small convolutional neural network chooses among 2,356 shapes.
 3. Characters such as "C" and "c", つ and っ, or 、 。 and "." are ordered by their size and position in the frame.
 
-No real handwritten kanji or kana were used for training. Instead, strokes from stroke-order data are bent to match the shapes in handwriting-style fonts, then distorted at random each time to stand in for many different writers. Digits, letters and some symbols also come from real pen data.
+No real handwritten kanji were used for training. Instead, strokes from stroke-order data are bent to match the shapes in handwriting-style fonts, then distorted at random each time to stand in for many different writers. Kana, digits, letters and some symbols also come from real pen data.
 
 ## Building it yourself
 You need Python 3.12, PyTorch and a GPU with CUDA. Run the following in `train/`. The source data is not included.
@@ -53,18 +56,20 @@ You need Python 3.12, PyTorch and a GPU with CUDA. Run the following in `train/`
 | `raw/fonts/*.ttf` | 13 handwriting-style fonts from [Google Fonts](https://github.com/google/fonts) (listed below) |
 | `raw/pen/pendigits-orig.tra`, `.tes` | [Pendigits](https://archive.ics.uci.edu/dataset/81/pen+based+recognition+of+handwritten+digits) |
 | `raw/uji/ujipenchars2.zip` | [UJI Pen Characters v2](https://archive.ics.uci.edu/dataset/177/uji+pen+characters+version+2) |
+| `raw/omniglot/strokes_background.zip` | [Omniglot](https://github.com/brendenlake/omniglot/tree/master/python) (kana) |
 | `raw/tegaki/` | [Tegaki](https://github.com/tegaki/tegaki) (used only for testing) |
 
 ```
 MK=data python prep.py && MK=data python prep_digits.py && MK=data python fonts.py 0 1
-python prep_uji.py && python prep2.py && python fonts2.py 0 1
-python train.py p 800 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.05
-python train.py q 720 init=runs/p.pt bits=4 lr=0.002 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.03 ls=0.03
+python prep_uji.py && python prep2.py && python fonts2.py 0 1 && python prep_omni.py final
+OMNI=0 KANA=3 python train.py p 800 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.05
+python train.py k 400 init=runs/p.pt lr=0.0025 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.04 ls=0.04
+python train.py q 720 init=runs/k.pt bits=4 lr=0.002 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.03 ls=0.03
 python prior.py runs/q.pt 0.5 runs/final.pt && python quant.py runs/final.pt 4 ../model.bin
 cd .. && python build.py model.bin index.html
 ```
 
-`score.py` (accuracy), `coarse.py` (strokes with few points), `order.py` (stroke order and direction), and `check.js` and `check_wasm.js` (the browser's arithmetic) let you check the result.
+`score.py` and `kana.py --test` (accuracy), `coarse.py` (strokes with few points), `order.py` (stroke order and direction), and `check.js` and `check_wasm.js` (the browser's arithmetic) let you check the result.
 
 ## Licence
 - **Code:** MIT License (`LICENSE`)
@@ -74,5 +79,6 @@ Training data (all of it modified):
 - [KanjiVG](https://kanjivg.tagaini.net/) © Ulrich Apel, CC BY-SA 3.0
 - [Pen-Based Recognition of Handwritten Digits](https://doi.org/10.24432/C5MG6K), E. Alpaydin and F. Alimoglu, CC BY 4.0
 - [UJI Pen Characters (Version 2)](https://doi.org/10.24432/C5FG8S), F. Prat, M. Castro, D. Llorens, A. Marzal and J. Vilar, CC BY 4.0
+- [Omniglot](https://github.com/brendenlake/omniglot) © 2015 Brenden Lake, MIT License (kana)
 - [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (list of joyo kanji)
 - Handwriting-style fonts (SIL Open Font License 1.1; the fonts themselves are not included): Hachi Maru Pop, Iansui, Kiwi Maru, Klee One, LXGW WenKai TC, New Tegomin, Potta One, Yomogi, Yuji Boku, Yuji Mai, Yuji Syuku, Yusei Magic, Zen Kurenaido

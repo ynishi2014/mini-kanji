@@ -5,7 +5,7 @@ from data import Train, test, CLASSES, FILES
 from model import Net
 name, secs = sys.argv[1], float(sys.argv[2]); o = dict(lr=4e-3, b=1024, ink=0, wd=0.02, ls=0.05, seed=0, g=1.0, net='{}', init='', ema=0.999, drop=0.1, bits=0); o.update((k, type(o[k])(v)) for k, v in (a.split('=', 1) for a in sys.argv[3:]))
 torch.manual_seed(o['seed']); torch.cuda.set_per_process_memory_fraction(0.33); torch.set_float32_matmul_precision('high'); os.makedirs('runs', exist_ok=True)
-D = Train(*FILES); T = {f: test(f) for f in ('dev_uji', 'test_tomoe', 'test_native', 'test_learner')}; see = (lambda x: x.sum(1, keepdim=True).clamp(max=1)) if o['ink'] else (lambda x: x)
+D = Train(*FILES); T = {f: test(f) for f in ('dev_omni', 'dev_uji', 'test_tomoe', 'test_native', 'test_learner') if os.path.exists(f'data2/{f}.npz')}; see = (lambda x: x.sum(1, keepdim=True).clamp(max=1)) if o['ink'] else (lambda x: x)
 if o['bits']: import quant
 cfg = dict(json.loads(o['net']), inputs=1 if o['ink'] else 8, drop=o['drop']); net = Net(len(CLASSES), **cfg).cuda().to(memory_format=torch.channels_last)
 if o['init']: net.load_state_dict(torch.load(o['init'])['net'])
