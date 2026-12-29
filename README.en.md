@@ -7,7 +7,7 @@ A very small model that reads handwritten characters from pen strokes on a scree
 **Try it: https://ynishi2014.github.io/mini-kanji/** (the page itself is in Japanese)
 
 - About 335,000 weights, compressed to 4 bits: 197 KB
-- Runs in WebAssembly (SIMD) in a few milliseconds per character, 7 to 8 times faster than plain JavaScript. With a PC's CPU throttled to one sixth of its speed, a character still took about 0.02 to 0.03 seconds. Browsers without support fall back to JavaScript
+- Runs in WebAssembly (SIMD) in a few milliseconds per character (on real phones: 7 to 8 ms on an iPhone 14 Pro, mostly 5 to 9 ms on an iPhone 16 Pro), about 6 to 8 times faster than plain JavaScript. With a PC's CPU throttled to one sixth of its speed, a character still took about 0.02 to 0.04 seconds. Browsers without support fall back to JavaScript
 - From version 2, it can also read a whole line again using the neighbouring characters ("read together")
 - A personal experiment, built mostly by an AI (Claude)
 
@@ -58,7 +58,7 @@ Accuracy per character. The test writers' characters (from the table above) were
 - The texts, and the writers of kana, letters and digits, were split in half: settings were chosen on the first half, results are from the second. Only three people wrote the kanji, so they appear in both halves.
 - These figures are for writing one character per box. Writing a line freely without boxes is not supported yet.
 - The influence of the neighbours is capped. Without the cap, random kanji strings are "corrected" too often and fall to 88.2%.
-- In the browser, a character took about 10 ms including reading the line again, and about 45 ms with the PC's CPU throttled to one sixth of its speed.
+- In the browser, a character took about 10 ms including reading the line again, and about 45 to 70 ms with the PC's CPU throttled to one sixth of its speed.
 
 ## Using it in your own site
 The `<script>` in `index.html` contains everything; there are no external libraries and no server. `read(strokes)` does the reading: pass an array of strokes, each an array of `[x, y]` points, and it returns a list of `[character, confidence]`, best first. `names()` then reorders characters that differ only in size or position, such as つ and っ. For reading a line, `lineReader(bytes)` gives `best(entries)`: pass the candidates of each character as `{c: [[character, score], ...], fixed: null}`, and it returns the most likely reading of the whole line. Please include the attributions listed under "Licence".
