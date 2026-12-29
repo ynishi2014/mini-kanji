@@ -13,10 +13,11 @@ canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper);border:1p
 .row{display:flex;gap:8px;margin-top:10px}.row button{flex:1}
 #info{color:var(--sub);font-size:14px;min-height:1.6em;margin-top:8px}#ask{display:none;align-items:center;gap:14px;margin:0 0 10px}#ask b{font-size:44px;line-height:1.1;font-weight:500}
 #mode{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}@media (max-width:420px){#mode{grid-template-columns:repeat(3,1fr)}}details{margin-top:18px;color:var(--sub);font-size:13px}details a{color:inherit}#mode button{padding:8px 2px}#mode button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:600}
-.test #mode{display:none}.test #ask{display:flex}.test #out,.test #cand{display:none}
+.test #mode,.test #jl{display:none}#jl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}#jl input{width:20px;height:20px}.test #ask{display:flex}.test #out,.test #cand{display:none}
 </style></head><body><main>
 <input id="out" aria-label="入力した文字" placeholder="ここに文字が入ります">
 <div id="mode" class="row" role="group" aria-label="読み取る文字の種類"><button data-m="all">すべて</button><button data-m="hira">ひらがな</button><button data-m="kata">カタカナ</button><button data-m="num">数字</button><button data-m="let">英字</button><button data-m="sym">記号</button></div>
+<label id="jl"><input type="checkbox" id="joint" checked>まとめて読む（前後の文字から読み直す）</label>
 <div id="ask"><b id="want"></b><span id="left"></span></div>
 <div id="cand"></div>
 <canvas id="c"></canvas>
@@ -27,7 +28,8 @@ canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper);border:1p
 </main><script>
 /*READER*/
 /*WASMJS*/
-const MODEL="/*MODEL*/",SMALL=/*SMALL*/,SAME=/*SAME*/;
+/*LINEJS*/
+const LR=lineReader(Uint8Array.from(atob("/*LM*/"),c=>c.charCodeAt(0))),MODEL="/*MODEL*/",SMALL=/*SMALL*/,SAME=/*SAME*/;
 const $=i=>document.getElementById(i),f16=h=>{const s=h>>15?-1:1,e=h>>10&31,f=h&1023;return e?s*2**(e-15)*(1+f/1024):s*2**-14*f/1024};
 function unpack(){
   const b=Uint8Array.from(atob(MODEL),c=>c.charCodeAt(0)),v=new DataView(b.buffer),n=v.getUint32(0,true),h=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let p=4+n;
@@ -55,15 +57,19 @@ const cv=$('c'),g=cv.getContext('2d');let S=[],cur=null,test=null;
 function draw(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(cv.width!=Math.round(r.width*d)){cv.width=cv.height=Math.round(r.width*d)}g.setTransform(cv.width,0,0,cv.width,0,0);g.clearRect(0,0,1,1);const q=getComputedStyle(document.body);
   g.strokeStyle=q.getPropertyValue('--line');g.lineWidth=.003;g.setLineDash([.02,.02]);g.beginPath();g.moveTo(.5,0);g.lineTo(.5,1);g.moveTo(0,.5);g.lineTo(1,.5);g.stroke();g.setLineDash([]);
   g.strokeStyle=q.color;g.lineWidth=.022;g.lineCap=g.lineJoin='round';for(const s of S){g.beginPath();g.moveTo(...s[0]);for(const p of s)g.lineTo(...p);g.lineTo(s[s.length-1][0]+1e-4,s[s.length-1][1]);g.stroke()}}
-function show(){draw();const B=$('cand');B.innerHTML='';$('undo').disabled=$('clear').disabled=$('next').disabled=!S.length;if(!S.length||test){for(let i=0;i<8;i++)B.append(Object.assign(document.createElement('button'),{disabled:true}));if(!test)$('info').textContent='枠の中に1文字ずつ、大きく書いてください';return}
-  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${engine}）`}
-function put(c){$('out').value+=c;S=[];show()}
+function show(){draw();const B=$('cand');B.innerHTML='';$('undo').disabled=!S.length&&!(J()&&L.length);$('undo').textContent=S.length||!J()?'1画戻す':'1字戻す';$('clear').disabled=$('next').disabled=!S.length;if(!S.length||test){for(let i=0;i<8;i++)B.append(Object.assign(document.createElement('button'),{disabled:true}));if(!test)$('info').textContent=J()?'枠の中に1文字ずつ書いて「次の字へ」。書き終わった字も、後ろの字を見て読み直します':'枠の中に1文字ずつ、大きく書いてください';return}
+  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of J()?ranked(r,S):names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${engine}）`}
+function put(c){if(J()){L.push({c:[[c,0]],fixed:c});S=[];text();return show()}$('out').value+=c;S=[];show()}
+// Reading a line: every written character keeps its candidates; the whole line is read again with the text model (lm.js) after each one
+let L=[],base='';const J=()=>$('joint').checked,line=()=>LR.best(L,base),text=()=>{$('out').value=base+(L.length?line().join(''):'')};
+function cands(r,S){const B=place(S),o=[],t=Math.log(r[0][1]);dots(S,B).filter(IN[mode]).forEach((c,i)=>o.push([c,t-.05*i]));for(const [c,v] of r.slice(0,12))order(c,B).filter(IN[mode]).forEach((d,i)=>o.push([d,Math.log(v)-.05*i]));const seen=new Set();return o.filter(([c])=>!seen.has(c)&&seen.add(c))}
+function ranked(r,S){const prev=[...base,...(L.length?line():[])],ctx=prev.slice(-LR.k).map(c=>LR.ID.get(c)||0);while(ctx.length<LR.k)ctx.unshift(0);const lp=LR.logp(ctx);return cands(r,S).map(([c,v])=>[c,v+.7*(LR.ID.get(c)?lp[LR.ID.get(c)]:-9)]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(v=>v[0])}
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
 cv.onpointerdown=e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);cur=[at(e)];S.push(cur);draw()};
 cv.onpointermove=e=>{if(!cur)return;for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])cur.push(at(q));draw()};
 cv.onpointerup=cv.onpointercancel=()=>{if(cur){cur=null;show()}};
-$('undo').onclick=()=>{S.pop();show()};$('clear').onclick=()=>{S=[];show()};
-$('next').onclick=()=>{if(!S.length)return;if(!test)return put(names(only(read(S)),S)[0]);
+$('undo').onclick=()=>{if(S.length)S.pop();else if(J()&&L.length){L.pop();text()}show()};$('out').oninput=()=>{base=$('out').value;L=[]};$('joint').onchange=()=>{base=$('out').value;L=[];show()};$('clear').onclick=()=>{S=[];show()};
+$('next').onclick=()=>{if(!S.length)return;if(!test&&J()){L.push({c:cands(only(read(S)),S),fixed:null});S=[];text();return show()}if(!test)return put(names(only(read(S)),S)[0]);
   const all=read(S),c=test.q[test.i],w=(SAME.find(g=>g.includes(c))||c)[0],n=look(all,S,mode);test.a.push({want:c,top:n,rank:n.indexOf(c)+1||99,rankAll:look(all,S,'all').indexOf(c)+1||99,shape:only(all).findIndex(v=>v[0]==w)+1,strokes:S.map(s=>s.map(p=>p.map(v=>+v.toFixed(4))))});S=[];test.i++;ask()};
 function ask(){if(test.i<test.q.length){$('want').textContent=test.q[test.i];$('left').textContent=`${IN.let(test.q[test.i])?(test.q[test.i]<'a'?'（大文字）':'（小文字）'):''}を、普段の書き方で書いてください（${test.i+1}/${test.q.length}）`;show();return}
   const a=test.a,k=n=>a.filter(v=>v.rank<=n).length,bad=a.filter(v=>v.rank>1).map(v=>`${v.want}→${v.top[0]}`);test=null;document.body.className='';show();$('test').textContent='もう一度測る';$('info').innerHTML='';$('info').append(`${a.length}字中 ${k(1)}字が1番目で正解（${Math.round(k(1)/a.length*100)}％）、候補8個の中なら ${k(8)}字。`+(mode=='all'?'':`「すべて」から選んだ場合は ${a.filter(v=>v.rankAll==1).length}字。`)+(bad.length?`間違い：${bad.join('、')}`:''));

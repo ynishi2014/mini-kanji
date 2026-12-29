@@ -2,12 +2,13 @@
 
 日本語 | [English](README.en.md)
 
-画面に書いた文字を1つ読み取る、とても小さなモデルです。常用漢字、ひらがな、カタカナ、数字、英字、記号に対応し、**HTML1ファイル（285KB）だけで動きます。** 通信はしません。書いた字がどこかへ送られることもありません。
+画面に書いた文字を読み取る、とても小さなモデルです。常用漢字、ひらがな、カタカナ、数字、英字、記号に対応し、**HTML1ファイル（411KB）だけで動きます。** 通信はしません。書いた字がどこかへ送られることもありません。
 
 **試す：https://ynishi2014.github.io/mini-kanji/**
 
 - モデルの重みは約33万5千個、4ビットに圧縮して197KB
 - 計算はWebAssembly（SIMD）で、1文字あたり数ミリ秒。JavaScriptだけの場合の7〜8倍の速さです。PCのCPUを6分の1の速さに制限しても、約0.02〜0.03秒でした。対応していないブラウザではJavaScriptで動きます
+- 第2版から、書いた字を前後の文字から読み直す「まとめて読む」に対応しました
 - 個人の実験として、ほとんどをAI（Claude）に作ってもらいました
 
 ## 成績
@@ -36,13 +37,37 @@
 
 紙に書いた字の写真は読めません。線を引いた向きを使うためです。
 
+## まとめて読む（第2版）
+「まとめて読む」にチェックを入れると、「次の字へ」を押すたびに、書き終わった字も含めて行全体を読み直します。「ロ」と「口」、「0」と「O」のように、形だけでは決められない字も、前後の文字から選びます。候補をタップした字は、そのまま固定されます。
+
+文字のつながりは、直前の4文字から次の字を予想する小さなモデル（重み約8万5千個、4ビットで91KB）が受け持ちます。Wikipedia日本語版と、例文集Tatoebaの文で学習しました。
+
+1文字ごとの正解率です。上の表の試験の人の字を枠ごとに1字ずつ並べ、学習に使っていない文を書きました。各1,500行です。
+
+| 文 | 1文字ずつ | まとめて読む |
+|---|---|---|
+| Wikipediaの文 | 88.8% | 96.9% |
+| 日常の文（Tatoeba） | 92.8% | 98.8% |
+| 人名 | 95.7% | 99.3% |
+| カタカナ語 | 79.7% | 91.7% |
+| 英単語 | 73.1% | 92.8% |
+| 数字 | 96.7% | 99.0% |
+| 型番（ABC-123など） | 71.8% | 92.9% |
+| でたらめな漢字4字 | 99.2% | 99.2% |
+
+- 書く人と文をそれぞれ半分に分け、前半で設定を選び、後半で測りました。
+- 1文字ずつ枠に書く使い方での成績です。枠を使わずに1行を続けて書いた字は、まだ読めません。
+- 文字のつながりの影響には上限を付けています。上限がないと、でたらめな漢字の並びを直しすぎて、94.8%まで下がりました（前半で測定）。
+- ブラウザでの計算は、1文字あたり約10ミリ秒でした（読み直しを含む）。PCのCPUを6分の1の速さに制限すると、約45ミリ秒です。
+
 ## サイトに組み込む
-`index.html` の `<script>` に、必要なものが全部入っています。外部の部品もサーバーも使いません。文字を読むのは `read(strokes)` です。1画を `[x, y]` の点の配列にして、画の配列を渡すと、`[文字, 確信度]` の一覧が確信度の高い順に返ります。大きさと位置による並べ替え（「つ」と「っ」など）は `names()` が行います。組み込むときは、下の「ライセンス」の出典表示も一緒に載せてください。
+`index.html` の `<script>` に、必要なものが全部入っています。外部の部品もサーバーも使いません。文字を読むのは `read(strokes)` です。1画を `[x, y]` の点の配列にして、画の配列を渡すと、`[文字, 確信度]` の一覧が確信度の高い順に返ります。大きさと位置による並べ替え（「つ」と「っ」など）は `names()` が行います。まとめて読むには `lineReader(bytes)` を使います。字ごとの候補と点数を `{c: [[文字, 点数], ...], fixed: null}` の形で並べて `best(並び)` に渡すと、行全体で最も自然な読みが返ります。組み込むときは、下の「ライセンス」の出典表示も一緒に載せてください。
 
 ## しくみ
 1. ペンの線を、引いた向きごとの8枚の小さな絵（48×48）にします。書く順番は使いません。
 2. 小さな畳み込みニューラルネットワークが、2,356種類の形から選びます。
 3. 「C」と「c」、「つ」と「っ」、「、」「。」「.」などは、枠の中での大きさと位置で並べ替えます。
+4. 「まとめて読む」では、字ごとの候補の点数に文字のつながりの点数を足し、行全体で合計が最も高い読みを選びます（ビームサーチ）。
 
 漢字の学習には、人が書いた字を使っていません。書き順データの線を、手書き風フォントの字形に重なるように曲げ、さらに毎回ランダムに崩して「いろいろな人の字」の代わりにしています。
 
@@ -57,6 +82,8 @@ Python 3.12、PyTorch、CUDAが使えるGPUが必要です。`train/` で次の�
 | `raw/pen/pendigits-orig.tra`、`.tes` | [Pendigits](https://archive.ics.uci.edu/dataset/81/pen+based+recognition+of+handwritten+digits) |
 | `raw/uji/ujipenchars2.zip` | [UJI Pen Characters v2](https://archive.ics.uci.edu/dataset/177/uji+pen+characters+version+2) |
 | `raw/omniglot/strokes_background.zip` | [Omniglot](https://github.com/brendenlake/omniglot/tree/master/python)（かな） |
+| `raw/wiki/01.parquet`、`05`、`09`、`13` | [Wikipedia日本語版](https://huggingface.co/datasets/wikimedia/wikipedia/tree/main/20231101.ja)の `train-000NN-of-00015.parquet` |
+| `raw/tatoeba/jpn.tsv.bz2` | [Tatoebaの日本語例文](https://downloads.tatoeba.org/exports/per_language/jpn/jpn_sentences.tsv.bz2) |
 | `raw/tegaki/` | [Tegaki](https://github.com/tegaki/tegaki)（試験だけに使用） |
 
 ```
@@ -66,19 +93,23 @@ OMNI=0 KANA=3 python train.py p 800 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"
 python train.py k 400 init=runs/p.pt lr=0.0025 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.04 ls=0.04
 python train.py q 720 init=runs/k.pt bits=4 lr=0.002 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.03 ls=0.03
 python prior.py runs/q.pt 0.5 runs/final.pt && python quant.py runs/final.pt 4 ../model.bin
+for p in 01 05 09 13 tatoeba; do python text_ids.py $p; done
+python nlm.py s 300 4 48 128 4 && python lm_export.py runs/lm_s.pt ../web/lm.bin
 cd .. && python build.py model.bin index.html
 ```
 
-`score.py` と `kana.py --test`（正解率）、`coarse.py`（点がまばらな線）、`order.py`（線の順番と向き）、`check.js`と`check_wasm.js`（ブラウザ側の計算）で確かめられます。
+`score.py` と `kana.py --test`（正解率）、`coarse.py`（点がまばらな線）、`order.py`（線の順番と向き）、`check.js`と`check_wasm.js`（ブラウザ側の計算）で確かめられます。まとめて読む成績は `lines.py` のあと `joint3.py s` で、数え上げの表との比較は `joint2.py` で測れます。文字のつながりのモデルは決まった秒数だけ学習し、Tatoebaの例文も日々増えるので、結果は少し変わります。
 
 ## ライセンス
 - **プログラム：** MIT License（`LICENSE`）
-- **モデルの重み（`model.bin` と、`index.html` に埋め込んだ同じもの）：** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja)。使うときは、次の出典も一緒に載せてください。
+- **モデルの重み（`model.bin`、`web/lm.bin` と、`index.html` に埋め込んだ同じもの）：** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja)。使うときは、次の出典も一緒に載せてください。
 
 学習に使ったデータ（どれも変形して使用）：
 - [KanjiVG](https://kanjivg.tagaini.net/) © Ulrich Apel、CC BY-SA 3.0
 - [Pen-Based Recognition of Handwritten Digits](https://doi.org/10.24432/C5MG6K)、E. Alpaydin, F. Alimoglu、CC BY 4.0
 - [UJI Pen Characters (Version 2)](https://doi.org/10.24432/C5FG8S)、F. Prat, M. Castro, D. Llorens, A. Marzal, J. Vilar、CC BY 4.0
 - [Omniglot](https://github.com/brendenlake/omniglot) © 2015 Brenden Lake、MIT License（かな）
+- [Wikipedia日本語版](https://ja.wikipedia.org/)の記事（2023年11月1日時点、[wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia)より）、CC BY-SA 3.0／4.0（文字のつながり）
+- [Tatoeba](https://tatoeba.org/)の日本語例文、CC BY 2.0 FR（文字のつながり）
 - [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group、CC BY-SA 4.0（常用漢字の一覧）
 - 手書き風フォント（SIL Open Font License 1.1。フォント自体は含みません）：Hachi Maru Pop、Iansui、Kiwi Maru、Klee One、LXGW WenKai TC、New Tegomin、Potta One、Yomogi、Yuji Boku、Yuji Mai、Yuji Syuku、Yusei Magic、Zen Kurenaido

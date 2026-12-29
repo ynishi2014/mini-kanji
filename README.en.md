@@ -2,12 +2,13 @@
 
 [日本語](README.md) | English
 
-A very small model that reads one handwritten character at a time from pen strokes on a screen. It covers the 2,136 joyo kanji, hiragana, katakana, digits, Latin letters and common symbols (2,413 characters in all), and **runs from a single 285 KB HTML file.** It makes no network requests, so what you write never leaves your device.
+A very small model that reads handwritten characters from pen strokes on a screen. It covers the 2,136 joyo kanji, hiragana, katakana, digits, Latin letters and common symbols (2,413 characters in all), and **runs from a single 411 KB HTML file.** It makes no network requests, so what you write never leaves your device.
 
 **Try it: https://ynishi2014.github.io/mini-kanji/** (the page itself is in Japanese)
 
 - About 335,000 weights, compressed to 4 bits: 197 KB
 - Runs in WebAssembly (SIMD) in a few milliseconds per character, 7 to 8 times faster than plain JavaScript. With a PC's CPU throttled to one sixth of its speed, a character still took about 0.02 to 0.03 seconds. Browsers without support fall back to JavaScript
+- From version 2, it can also read a whole line again using the neighbouring characters ("read together")
 - A personal experiment, built mostly by an AI (Claude)
 
 ## Accuracy
@@ -36,13 +37,37 @@ Please keep in mind:
 
 Photos of writing on paper will not work, because the model uses the direction in which each stroke was drawn.
 
+## Reading a line together (version 2)
+With "まとめて読む" (read together) ticked, every press of "次の字へ" (next character) reads the whole line again, including the characters already written. Characters that shape alone cannot settle, such as ロ (katakana) and 口 (kanji) or 0 and O, are chosen from their neighbours. A character picked by tapping a candidate stays as it is.
+
+The neighbours are handled by a small model that predicts the next character from the previous four (about 85,000 weights, 91 KB at 4 bits), trained on Japanese Wikipedia and the Tatoeba example sentences.
+
+Accuracy per character. The test writers' characters (from the table above) were placed one per box to write sentences that were not used for training, 1,500 lines of each kind.
+
+| Text | One at a time | Read together |
+|---|---|---|
+| Wikipedia sentences | 88.8% | 96.9% |
+| Everyday sentences (Tatoeba) | 92.8% | 98.8% |
+| Personal names | 95.7% | 99.3% |
+| Katakana words | 79.7% | 91.7% |
+| English words | 73.1% | 92.8% |
+| Numbers | 96.7% | 99.0% |
+| Codes (such as ABC-123) | 71.8% | 92.9% |
+| Random strings of 4 kanji | 99.2% | 99.2% |
+
+- Writers and texts were each split in half: settings were chosen on the first half, results are from the second.
+- These figures are for writing one character per box. Writing a line freely without boxes is not supported yet.
+- The influence of the neighbours is capped. Without the cap, random kanji strings were "corrected" too often and fell to 94.8% (first half).
+- In the browser, a character took about 10 ms including reading the line again, and about 45 ms with the PC's CPU throttled to one sixth of its speed.
+
 ## Using it in your own site
-The `<script>` in `index.html` contains everything; there are no external libraries and no server. `read(strokes)` does the reading: pass an array of strokes, each an array of `[x, y]` points, and it returns a list of `[character, confidence]`, best first. `names()` then reorders characters that differ only in size or position, such as つ and っ. Please include the attributions listed under "Licence".
+The `<script>` in `index.html` contains everything; there are no external libraries and no server. `read(strokes)` does the reading: pass an array of strokes, each an array of `[x, y]` points, and it returns a list of `[character, confidence]`, best first. `names()` then reorders characters that differ only in size or position, such as つ and っ. For reading a line, `lineReader(bytes)` gives `best(entries)`: pass the candidates of each character as `{c: [[character, score], ...], fixed: null}`, and it returns the most likely reading of the whole line. Please include the attributions listed under "Licence".
 
 ## How it works
 1. The pen strokes become eight small 48×48 pictures, one per drawing direction. Stroke order is ignored.
 2. A small convolutional neural network chooses among 2,356 shapes.
 3. Characters such as "C" and "c", つ and っ, or 、 。 and "." are ordered by their size and position in the frame.
+4. When reading together, the score of each candidate is added to the score of the character model, and a beam search picks the reading of the whole line with the highest total.
 
 No real handwritten kanji were used for training. Instead, strokes from stroke-order data are bent to match the shapes in handwriting-style fonts, then distorted at random each time to stand in for many different writers. Kana, digits, letters and some symbols also come from real pen data.
 
@@ -57,6 +82,8 @@ You need Python 3.12, PyTorch and a GPU with CUDA. Run the following in `train/`
 | `raw/pen/pendigits-orig.tra`, `.tes` | [Pendigits](https://archive.ics.uci.edu/dataset/81/pen+based+recognition+of+handwritten+digits) |
 | `raw/uji/ujipenchars2.zip` | [UJI Pen Characters v2](https://archive.ics.uci.edu/dataset/177/uji+pen+characters+version+2) |
 | `raw/omniglot/strokes_background.zip` | [Omniglot](https://github.com/brendenlake/omniglot/tree/master/python) (kana) |
+| `raw/wiki/01.parquet`, `05`, `09`, `13` | `train-000NN-of-00015.parquet` of [Japanese Wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia/tree/main/20231101.ja) |
+| `raw/tatoeba/jpn.tsv.bz2` | [Tatoeba Japanese sentences](https://downloads.tatoeba.org/exports/per_language/jpn/jpn_sentences.tsv.bz2) |
 | `raw/tegaki/` | [Tegaki](https://github.com/tegaki/tegaki) (used only for testing) |
 
 ```
@@ -66,19 +93,23 @@ OMNI=0 KANA=3 python train.py p 800 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"
 python train.py k 400 init=runs/p.pt lr=0.0025 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.04 ls=0.04
 python train.py q 720 init=runs/k.pt bits=4 lr=0.002 'net={"w":[16,32,64,112],"depth":[1,2,3,2],"emb":80}' drop=0.03 ls=0.03
 python prior.py runs/q.pt 0.5 runs/final.pt && python quant.py runs/final.pt 4 ../model.bin
+for p in 01 05 09 13 tatoeba; do python text_ids.py $p; done
+python nlm.py s 300 4 48 128 4 && python lm_export.py runs/lm_s.pt ../web/lm.bin
 cd .. && python build.py model.bin index.html
 ```
 
-`score.py` and `kana.py --test` (accuracy), `coarse.py` (strokes with few points), `order.py` (stroke order and direction), and `check.js` and `check_wasm.js` (the browser's arithmetic) let you check the result.
+`score.py` and `kana.py --test` (accuracy), `coarse.py` (strokes with few points), `order.py` (stroke order and direction), and `check.js` and `check_wasm.js` (the browser's arithmetic) let you check the result. For reading together, run `lines.py` and then `joint3.py s`; `joint2.py` compares with counted character tables. The character model trains for a fixed number of seconds and Tatoeba keeps growing, so results will differ a little.
 
 ## Licence
 - **Code:** MIT License (`LICENSE`)
-- **Model weights (`model.bin`, and the same data inside `index.html`):** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If you use them, please include these attributions.
+- **Model weights (`model.bin`, `web/lm.bin`, and the same data inside `index.html`):** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If you use them, please include these attributions.
 
 Training data (all of it modified):
 - [KanjiVG](https://kanjivg.tagaini.net/) © Ulrich Apel, CC BY-SA 3.0
 - [Pen-Based Recognition of Handwritten Digits](https://doi.org/10.24432/C5MG6K), E. Alpaydin and F. Alimoglu, CC BY 4.0
 - [UJI Pen Characters (Version 2)](https://doi.org/10.24432/C5FG8S), F. Prat, M. Castro, D. Llorens, A. Marzal and J. Vilar, CC BY 4.0
 - [Omniglot](https://github.com/brendenlake/omniglot) © 2015 Brenden Lake, MIT License (kana)
+- Articles of [Japanese Wikipedia](https://ja.wikipedia.org/) (as of 1 November 2023, via [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia)), CC BY-SA 3.0 / 4.0 (character model)
+- Japanese sentences from [Tatoeba](https://tatoeba.org/), CC BY 2.0 FR (character model)
 - [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (list of joyo kanji)
 - Handwriting-style fonts (SIL Open Font License 1.1; the fonts themselves are not included): Hachi Maru Pop, Iansui, Kiwi Maru, Klee One, LXGW WenKai TC, New Tegomin, Potta One, Yomogi, Yuji Boku, Yuji Mai, Yuji Syuku, Yusei Magic, Zen Kurenaido
