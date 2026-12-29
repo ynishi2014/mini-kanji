@@ -40,24 +40,24 @@ Photos of writing on paper will not work, because the model uses the direction i
 ## Reading a line together (version 2)
 With "まとめて読む" (read together) ticked, every press of "次の字へ" (next character) reads the whole line again, including the characters already written. Characters that shape alone cannot settle, such as ロ (katakana) and 口 (kanji) or 0 and O, are chosen from their neighbours. A character picked by tapping a candidate stays as it is.
 
-The neighbours are handled by a small model that predicts the next character from the previous four (about 85,000 weights, 91 KB at 4 bits), trained on Japanese Wikipedia and the Tatoeba example sentences.
+The neighbours are handled by a small model that predicts the next character from the previous four (about 150,000 weights, 91 KB at 4 bits), trained on Japanese Wikipedia and the Tatoeba example sentences.
 
-Accuracy per character. The test writers' characters (from the table above) were placed one per box to write sentences that were not used for training, 1,500 lines of each kind.
+Accuracy per character. The test writers' characters (from the table above) were placed one per box to write sentences that were not used for training: 1,500 lines of each kind, 71,562 characters in all, read by the code of the public page itself.
 
 | Text | One at a time | Read together |
 |---|---|---|
-| Wikipedia sentences | 88.8% | 96.9% |
-| Everyday sentences (Tatoeba) | 92.8% | 98.8% |
-| Personal names | 95.7% | 99.3% |
-| Katakana words | 79.7% | 91.7% |
-| English words | 73.1% | 92.8% |
-| Numbers | 96.7% | 99.0% |
-| Codes (such as ABC-123) | 71.8% | 92.9% |
-| Random strings of 4 kanji | 99.2% | 99.2% |
+| Wikipedia sentences | 91.0% | 96.8% |
+| Everyday sentences (Tatoeba) | 96.6% | 98.8% |
+| Names and other titles of 3 to 5 kanji | 95.7% | 99.4% |
+| Katakana words | 85.6% | 91.6% |
+| English words | 69.4% | 92.6% |
+| Numbers | 96.0% | 98.8% |
+| Codes (such as ABC-123) | 83.9% | 93.1% |
+| Random strings of 4 kanji | 99.2% | 99.1% |
 
-- Writers and texts were each split in half: settings were chosen on the first half, results are from the second.
+- The texts, and the writers of kana, letters and digits, were split in half: settings were chosen on the first half, results are from the second. Only three people wrote the kanji, so they appear in both halves.
 - These figures are for writing one character per box. Writing a line freely without boxes is not supported yet.
-- The influence of the neighbours is capped. Without the cap, random kanji strings were "corrected" too often and fell to 94.8% (first half).
+- The influence of the neighbours is capped. Without the cap, random kanji strings are "corrected" too often and fall to 88.2%.
 - In the browser, a character took about 10 ms including reading the line again, and about 45 ms with the PC's CPU throttled to one sixth of its speed.
 
 ## Using it in your own site
