@@ -187,6 +187,8 @@ function maps(strokes,turn=0) {
   for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0, q = (d * G + y) * G; x < G; x++) { const v = o[q + x]; if (v) for (let i = Math.max(-2, -x), e = Math.min(2, G - 1 - x); i <= e; i++) t[q + x + i] += u[i + 2] * v; }
   for (let d = 0; d < 8; d++) for (let y = 0; y < G; y++) for (let x = 0, q = (d * G + y) * G; x < G; x++) { const v = t[q + x]; if (v) for (let i = Math.max(-2, -y), e = Math.min(2, G - 1 - y); i <= e; i++) r[q + x + i * G] += u[i + 2] * v; }
   for (let i = 0; i < r.length; i++) if (r[i]) r[i] = Math.min(1, r[i] * 1.6);
+  // Only where there is ink: the direction of the pen is not used. All eight inputs get the same picture.
+  for (let i = 0, N = G * G; i < N; i++) { let v = 0; for (let d = 0; d < 8; d++) v += r[d * N + i]; v = Math.min(1, v); for (let d = 0; d < 8; d++) r[d * N + i] = v; }
   return r;
 }
 // Layers: {t:'c' ordinary | 'p' 1x1 | 'd' depthwise, i, o, k, s, r relu, w weights, b biases, a: 1 = keep this input for a shortcut, 2 = add it back}

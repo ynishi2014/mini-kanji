@@ -2,54 +2,54 @@
 
 [日本語](README.md) | English
 
-A very small model that reads handwritten characters from pen strokes on a screen. It covers the 2,136 joyo kanji, hiragana, katakana, digits, Latin letters and common symbols (2,413 characters in all), and **runs from a single 542 KB HTML file.** It makes no network requests, so what you write never leaves your device.
+A very small model that reads handwritten characters from pen strokes on a screen. It covers 6,377 kanji (the joyo kanji, JIS levels 1 and 2 and the kanji for names), hiragana, katakana, digits, Latin letters and common symbols, and **runs from a single 900 KB HTML file.** It makes no network requests, so what you write never leaves your device.
 
 **Try it: https://ynishi2014.github.io/mini-kanji/** (the page itself is in Japanese)
 
-- Version 4 uses about 362,000 weights in the character model (215 KB, mostly 4-bit). The reader uses WebAssembly SIMD with a JavaScript fallback.
+- Version 5 uses about 706,000 weights in the character model (415 KB, mostly 4-bit). The reader uses WebAssembly SIMD with a JavaScript fallback.
 - Choose **1文字ずつ** to write in boxes or **続けて書く** to write a line from left to right with automatic segmentation.
 - Both modes have a [standalone JavaScript library](#using-it-in-your-own-site).
 - A personal experiment built with Claude and Codex.
 
-## Changes from version 3
+## Changes from version 4
 
-Three readers were evaluated on identical pen strokes. Version 4 accounts for slant, isolated pen-coordinate spikes, punctuation and voicing marks, and letter case within words.
+- **It reads 6,377 kanji instead of 2,136**, including those in names of people and places such as 伊, 彦 and 翔. The character model grew from 215 KB to 415 KB for this.
+- **It no longer uses the direction of the pen.** A shape is judged only by where there is ink. Models of the same size and training, trained twice each with and without direction, showed no difference in accuracy.
+- Results on the version 4 tests (which contain none of the added kanji) are about the same. Reading of kanji did not suffer from having three times as many candidates. **Digits became slightly worse:** 5 is sometimes read as S, and 9 as 5.
 
-| Task | Characters | Version 3 | New decoding only | Version 4 |
-| --- | --- | --- | --- | --- |
-| Single character, top shape | 9,115 | 93.33% | 93.49% | 95.35% |
-| Single character, literal top choice | 9,115 | 89.82% | 90.55% | 92.33% |
-| Single character, literal top 8 | 9,115 | 98.85% | 98.92% | 99.30% |
-| In boxes, read together | 71,562 | 96.07% | 97.40% | 98.32% |
-| Without boxes | 14,380 | 94.75% | 97.16% | 98.03% |
+| Task | Characters | Version 4 | Version 5 |
+| --- | --- | --- | --- |
+| Single character, top shape | 9,115 | 95.35% | 95.00% |
+| Single character, shape in top 8 | 9,115 | — | 99.37% |
+| In boxes, read together | 71,562 | 98.32% | 98.22% |
+| Without boxes | 14,380 | 98.03% | 98.19% |
+| Added kanji, single | 4,260 | not covered | 99.27% |
 
-We chose the release by weighting the top shape, boxed text and unboxed text scores equally. Shape scores group some similar characters, including c and C. Literal scores check the actual output of the single-character library without a frame, including case. No manual corrections are counted.
+Shape scores group some similar characters, including c and C. No manual corrections are counted. The added kanji were tested on neat drawings by one person.
 
-**Lines were composed from individually written characters.** Accuracy on natural continuous handwriting is unknown. Development and evaluation used separate sentences and different kana and alphanumeric samples, but some kanji drawings recur. The single-character and line tests also share samples. Previous scores informed development and these comparisons determined the release, so results may be optimistic for new writers.
-
-The exact-line rate rose from 82.74% to 91.53% in boxes and from 79.81% to 90.23% without boxes. On an additional set of unboxed arithmetic expressions, errors fell from 854 to 423, while updating only the decoder gave 328. Check operators and units carefully.
+**Lines were composed from individually written characters.** Accuracy on natural continuous handwriting is unknown. Development and evaluation used separate sentences and different kana and alphanumeric samples, but some kanji drawings recur. The single-character and line tests also share samples. Version 5 was picked from three newly trained candidates partly by test scores, so results may be optimistic for new writers.
 
 ## Single-character shapes
 
-| Source | Count | Version 3 | Version 4 | Version 4, restricted script |
+| Source | Count | Version 4 | Version 5 | Version 5, restricted script |
 | --- | --- | --- | --- | --- |
-| Hiragana | 230 | 99.57% | 99.13% | 100.00% |
-| Katakana | 225 | 86.22% | 93.33% | 94.67% |
-| UJI letters | 1560 | 72.95% | 81.86% | 90.77% |
-| UJI digits | 300 | 94.67% | 95.00% | 98.67% |
-| UJI symbols | 420 | 95.00% | 95.24% | 97.86% |
-| tomoe | 2382 | 99.41% | 99.50% | — |
-| native | 250 | 99.60% | 99.20% | — |
-| learner | 250 | 99.60% | 100.00% | — |
-| Pendigits | 3498 | 97.11% | 97.86% | 99.37% |
+| Hiragana | 230 | 99.13% | 99.13% | 99.57% |
+| Katakana | 225 | 93.33% | 96.00% | 96.89% |
+| UJI letters | 1560 | 81.86% | 80.19% | 89.94% |
+| UJI digits | 300 | 95.00% | 93.67% | 99.00% |
+| UJI symbols | 420 | 95.24% | 94.76% | 98.33% |
+| tomoe | 2382 | 99.50% | 99.41% | — |
+| native | 250 | 99.20% | 99.60% | — |
+| learner | 250 | 100.00% | 100.00% | — |
+| Pendigits | 3498 | 97.86% | 97.71% | 99.49% |
 
-Test groups use the intended character, while scoring groups similar shapes. Some denominators differ from the original version 3 table.
+Test groups use the intended character, while scoring groups similar shapes.
 
-- **Only three people wrote the kanji, mostly neatly.** Expect lower accuracy on everyday, hurried writing.
+- **Only three people wrote the kanji in this table, mostly neatly.** Expect lower accuracy on everyday, hurried writing.
 - **Katakana that look alike, such as ソ and ン or ツ and シ, are a weak point.** Voiced kana (が, パ and so on) and some symbols (arrows, Japanese brackets and so on) have hardly been tested on real handwriting.
 - Characters with the same shape, such as "0" and "O" or "1" and "l", cannot be told apart one at a time. Choose the kind with the buttons, or pick from the candidates.
 
-Photos of writing on paper will not work, because the model uses the direction in which each stroke was drawn.
+Photos of writing on paper will not work: the libraries take only pen strokes (lists of points).
 
 ## Two ways to write
 | | One at a time (1文字ずつ) | Writing on (続けて書く) |
@@ -57,7 +57,7 @@ Photos of writing on paper will not work, because the model uses the direction i
 | How | Write one character in the box, then press "次の字へ" | Write from left to right on a wide sheet |
 | Good for | Checking every character against its candidates | Entering words and short sentences quickly |
 | Returns | A list of candidates | The text, and which strokes belong to which character |
-| Library | `lib/mini-kanji-char.js` (311 KB) | `lib/mini-kanji-line.js` (508 KB) |
+| Library | `lib/mini-kanji-char.js` (536 KB) | `lib/mini-kanji-line.js` (867 KB) |
 
 ## Reading a line together (used with "one at a time")
 
@@ -65,17 +65,17 @@ With "まとめて読む" (read together) ticked, every press of "次の字へ" 
 
 Character accuracy and the share of lines with every character correct.
 
-| Text | Lines | V3 characters | V4 characters | V4 exact lines |
+| Text | Lines | V4 characters | V5 characters | V5 exact lines |
 | --- | --- | --- | --- | --- |
-| Wikipedia | 1500 | 96.82% | 98.38% | 90.80% |
-| Everyday text | 1500 | 98.79% | 99.57% | 96.80% |
-| Names | 1500 | 99.36% | 99.65% | 98.60% |
-| Katakana words | 1500 | 91.61% | 98.02% | 88.00% |
-| English words | 1500 | 92.57% | 95.95% | 78.80% |
-| Numbers | 1500 | 98.85% | 99.31% | 96.93% |
-| Product codes | 1500 | 93.08% | 96.75% | 84.13% |
-| Random kanji | 1500 | 99.12% | 99.53% | 98.20% |
-| Overall | 12000 | 96.07% | 98.32% | 91.53% |
+| Wikipedia | 1500 | 98.38% | 98.71% | 92.93% |
+| Everyday text | 1500 | 99.57% | 99.61% | 97.00% |
+| Names | 1500 | 99.65% | 99.70% | 98.80% |
+| Katakana words | 1500 | 98.02% | 98.61% | 91.40% |
+| English words | 1500 | 95.95% | 95.45% | 76.33% |
+| Numbers | 1500 | 99.31% | 98.56% | 93.27% |
+| Product codes | 1500 | 96.75% | 96.18% | 81.67% |
+| Random kanji | 1500 | 99.53% | 99.42% | 97.67% |
+| Overall | 12000 | 98.32% | 98.22% | 91.13% |
 
 ## Writing without boxes
 
@@ -83,18 +83,18 @@ Write from left to right without minding any boxes. After every stroke the whole
 
 Character accuracy is one minus the minimum number of insertions, deletions and substitutions divided by the reference character count.
 
-| Text | Lines | V3 characters | V4 characters | V4 exact lines |
+| Text | Lines | V4 characters | V5 characters | V5 exact lines |
 | --- | --- | --- | --- | --- |
-| Sentences with punctuation | 240 | 98.59% | 99.50% | 95.00% |
-| Wikipedia | 240 | 94.79% | 97.19% | 86.67% |
-| Everyday text | 240 | 98.70% | 99.24% | 95.00% |
-| Names | 240 | 98.74% | 99.27% | 97.50% |
-| Katakana words | 240 | 90.30% | 95.73% | 80.00% |
-| English words | 240 | 87.19% | 95.71% | 80.42% |
-| Numbers | 240 | 95.21% | 99.45% | 98.33% |
-| Product codes | 240 | 89.34% | 96.54% | 82.92% |
-| Random kanji | 240 | 97.50% | 98.85% | 96.25% |
-| Overall | 2160 | 94.75% | 98.03% | 90.23% |
+| Sentences with punctuation | 240 | 99.50% | 99.56% | 95.00% |
+| Wikipedia | 240 | 97.19% | 97.66% | 90.83% |
+| Everyday text | 240 | 99.24% | 99.19% | 94.58% |
+| Names | 240 | 99.27% | 99.48% | 98.33% |
+| Katakana words | 240 | 95.73% | 96.77% | 85.83% |
+| English words | 240 | 95.71% | 95.44% | 80.83% |
+| Numbers | 240 | 99.45% | 99.24% | 96.67% |
+| Product codes | 240 | 96.54% | 96.68% | 82.92% |
+| Random kanji | 240 | 98.85% | 98.96% | 96.67% |
+| Overall | 2160 | 98.03% | 98.19% | 91.30% |
 
 - Characters joined by one line, vertical writing, and writing more than one line at once are not supported.
 
@@ -130,7 +130,7 @@ await reader.read(strokes, { fixed: others[0].fixed });   // keep the chosen one
 
 ## How it works
 
-The reader rasterizes pen motion into eight directional maps of 48 × 48 pixels and scores 2,356 shapes. Size, position and curvature refine the candidate order. The line reader combines shape and context scores and searches for character boundaries when writing without boxes. It also considers neighbouring strokes when placing punctuation and late dots.
+The reader draws the pen strokes into a 48 × 48 picture and scores 6,599 shapes. This step does not use the direction or the order of the strokes. Size, position and curvature refine the candidate order. The line reader combines shape and context scores and searches for character boundaries when writing without boxes, for which it also uses the order of the strokes. It also considers neighbouring strokes when placing punctuation and late dots.
 
 No real handwritten kanji were used for training. Instead, strokes from stroke-order data are bent to match the shapes in handwriting-style fonts, then distorted at random each time to stand in for many different writers. Kana, digits, letters and some symbols also come from real pen data.
 
@@ -145,9 +145,11 @@ node test.mjs
 
 To recompile `web/kernel.c` first run `bash build_wasm.sh` with Zig (tested with 0.17.1).
 
-The v4 character network has widths 16/32/64/128, depths 1/2/3/2, depthwise kernel sizes 5/5/5/3 and an 80-dimensional embedding. Training used 16,000 batches of 768 samples followed by 16,000 updates with 4-bit quantization-aware training. Class offsets estimated on five folds are folded into the output layer.
+The v5 character network has the same layers as v4 (widths 16/32/64/128, depths 1/2/3/2, depthwise kernel sizes 5/5/5/3 and an 80-dimensional embedding) with the output widened to 6,599 shapes. The normalisation averages are measured again after 4-bit quantization-aware training. The context model was also retrained with the added kanji.
 
 ## Training the character model
+
+**These steps make the version 4 model (2,136 kanji).** The training programs of version 5 are not included yet. Use a model made this way with the `web/` folder of version 4 (commit `1b7fc4b`).
 
 Run the commands in `train/` with Python 3.12, NumPy, Pillow, PyTorch and a CUDA GPU with bfloat16 support. Supply the source data in the following locations.
 
@@ -167,8 +169,6 @@ python prep_uji.py && python prep2.py && python fonts2.py 0 1 && python prep_omn
 python fonts3.py 0 1
 python prep_latin.py
 python v4/run.py --out runs/character-v4.bin
-cd ..
-python3 build.py train/runs/character-v4.bin preview.html
 ~~~
 
 Run `python v4/run.py --smoke --out smoke.bin` to exercise both stages with 100 updates each. Training uses 45 UJI writers, 15 Omniglot writer indices and the training portion of Pendigits. The v4 class offsets are supplied in `v4/config.json`. The input and depthwise convolution weights use 8 bits. Retraining results may vary by environment.
@@ -186,5 +186,5 @@ Training data (all of it modified):
 - [Omniglot](https://github.com/brendenlake/omniglot) © 2015 Brenden Lake, MIT License (kana and lowercase Latin letters)
 - Articles of [Japanese Wikipedia](https://ja.wikipedia.org/) (as of 1 November 2023, via [wikimedia/wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia)), CC BY-SA 3.0 / 4.0 (character model)
 - Japanese sentences from [Tatoeba](https://tatoeba.org/), CC BY 2.0 FR (character model)
-- [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (list of joyo kanji)
+- [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (list of kanji)
 - Handwriting-style fonts (SIL Open Font License 1.1; the fonts themselves are not included): Hachi Maru Pop, Iansui, Kiwi Maru, Klee One, LXGW WenKai TC, New Tegomin, Potta One, Yomogi, Yuji Boku, Yuji Mai, Yuji Syuku, Yusei Magic, Zen Kurenaido

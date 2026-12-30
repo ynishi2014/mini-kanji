@@ -25,8 +25,9 @@ function pen(canvas, clear, done) {
   const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };
   const line = p => { const q = stroke[stroke.length - 1]; g.beginPath(); g.moveTo(...q); g.lineTo(...p); g.stroke(); stroke.push(p); };
   canvas.onpointerdown = e => { if (stroke) return; canvas.setPointerCapture(e.pointerId); stroke = [at(e)]; line(at(e)); };
-  canvas.onpointermove = e => { if (stroke) line(at(e)); };
-  canvas.onpointerup = canvas.onpointercancel = () => { if (!stroke) return; strokes.push(stroke); stroke = null; done(strokes); };
+  // A slow screen joins several movements into one event: take all of them, and the place where the pen left
+  canvas.onpointermove = e => { if (!stroke) return; const all = e.getCoalescedEvents?.() ?? []; for (const m of all.length ? all : [e]) line(at(m)); };
+  canvas.onpointerup = canvas.onpointercancel = e => { if (!stroke) return; if (e.type === 'pointerup') line(at(e)); strokes.push(stroke); stroke = null; done(strokes); };
   clear.onclick = () => { strokes = []; stroke = null; g.clearRect(0, 0, canvas.width, canvas.height); done(strokes); };
 }
 
