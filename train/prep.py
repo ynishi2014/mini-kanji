@@ -2,7 +2,7 @@
 import glob, gzip, json, re, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 import numpy as np
-from prep_tools import resample, save
+from prep_tools import resample, save, svg
 R = Path('raw'); D = Path('data'); D.mkdir(exist_ok=True); P = 16                # points per stroke
 root = ET.fromstring(gzip.open(R / 'kanjidic2.xml.gz').read())
 joyo = sorted(c.findtext('literal') for c in root.iter('character') if (c.findtext('misc/grade') or '0') in '1 2 3 4 5 6 8'.split())
@@ -12,20 +12,6 @@ hira = [c for c in span('ぁ', 'ん') if c not in SMALL and c not in 'ゐゑ']; 
 chars = span('0', '9') + hira + kata + joyo
 SAME = ['へヘ', 'べベ', 'ぺペ', 'ロ口', 'ニ二', 'カ力', 'エ工', 'タ夕', 'ハ八', 'ー一', 'リり']                             # one drawing, several characters
 print(len(joyo), 'joyo,', len(hira), 'hiragana,', len(kata), 'katakana, classes', len(chars))
-def svg(path):                                                                    # M m C c S s only, which is all KanjiVG uses
-    t = re.findall(r'[A-Za-z]|-?\d*\.?\d+(?:e-?\d+)?', path); i = 0; out = []; cur = np.zeros(2); ctrl = None; cmd = None
-    def two():
-        nonlocal i; v = np.array([float(t[i]), float(t[i + 1])]); i += 2; return v
-    while i < len(t):
-        if t[i].isalpha(): cmd = t[i]; i += 1
-        o = cur if cmd.islower() else 0
-        if cmd in 'Mm': cur = two() + o; out.append(cur); ctrl = None; cmd = 'l' if cmd == 'm' else 'L'
-        elif cmd in 'Ll': cur = two() + o; out.append(cur); ctrl = None
-        elif cmd in 'CcSs':
-            a = two() + o if cmd in 'Cc' else (cur if ctrl is None else 2 * cur - ctrl); b = two() + o; e = two() + o; s = np.linspace(0, 1, 13)[1:, None]
-            out += list((1 - s) ** 3 * cur + 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3 * e); cur, ctrl = e, b
-        else: raise ValueError(cmd)
-    return out
 idx = {c: i for i, c in enumerate(chars)}; S, L = [], []
 for zf in ('kanjivg-20260714-all.zip',):
     z = zipfile.ZipFile(R / zf)

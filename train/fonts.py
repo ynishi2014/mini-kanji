@@ -23,8 +23,8 @@ def glyphs(font, CHARS=CHARS):                                             # ske
         lo, hi = p.amin(0), p.amax(0); L = (hi - lo).max(); r = torch.randint(0, len(p), (Q,), device='cuda', generator=g) if len(p) < Q else torch.randperm(len(p), device='cuda', generator=g)[:Q]
         X[i, :, :2] = ((p - (lo + hi) / 2) / L)[r]; X[i, :, 2] = (t.cos() * s)[r]; X[i, :, 3] = (t.sin() * s)[r]
     return X, torch.tensor(ok, device='cuda')
-def bend(s, n, X, it=260):                                    # s: B x K x P x 2. First whole strokes move, stretch and turn, then every point, staying smooth
-    B, K, _, _ = s.shape; on = (torch.arange(K, device='cuda')[None] < n[:, None]).float(); w = on[..., None].expand(-1, -1, P).reshape(B, -1); big = 1e3
+def bend(s, n, X, it=260, stiffness=0.25):                                    # s: B x K x P x 2. First whole strokes move, stretch and turn, then every point, staying smooth
+    B, K, P, _ = s.shape; on = (torch.arange(K, device='cuda')[None] < n[:, None]).float(); w = on[..., None].expand(-1, -1, P).reshape(B, -1); big = 1e3
     p = s.reshape(B, -1, 2); lo = torch.where(w[..., None] > 0, p, big).amin(1); hi = torch.where(w[..., None] > 0, p, -big).amax(1); L = (hi - lo).amax(1).clamp(min=1e-3); xl, xh = X[..., :2].amin(1), X[..., :2].amax(1)
     k = ((xh - xl) / (hi - lo).clamp(min=0.05)).clamp(0.3, 3); s = (s - ((lo + hi) / 2)[:, None, None]) * k[:, None, None] + ((xl + xh) / 2)[:, None, None]
     A = torch.zeros(B, K, 2, 2, device='cuda', requires_grad=True); T = torch.zeros(B, K, 1, 2, device='cuda', requires_grad=True); O = torch.zeros(B, K, P, 2, device='cuda', requires_grad=True); opt = torch.optim.Adam([{'params': [T], 'lr': 0.01}, {'params': [A], 'lr': 0.015}, {'params': [O], 'lr': 0.004}]); c = s.mean(2, keepdim=True)
@@ -34,7 +34,7 @@ def bend(s, n, X, it=260):                                    # s: B x K x P x 2
         f = torch.cat([m, lam * torch.stack([th.cos(), th.sin()], -1).reshape(B, -1, 2)], -1); y = torch.cat([X[..., :2], lam * X[..., 2:]], -1); D = torch.cdist(f, y); W = (ln * on[..., None]).reshape(B, -1).detach(); D = D + (W[..., None] == 0) * big
         there = D.amin(1).pow(2).mean(1); back = (D.amin(2).clamp(max=1).pow(2) * W).sum(1) / W.sum(1).clamp(min=1e-4)
         o = O - O.mean(2, keepdim=True); bendy = (O[:, :, 2:] - 2 * O[:, :, 1:-1] + O[:, :, :-2]).pow(2).sum((1, 2, 3)); hold = ((A.pow(2).sum((2, 3)) + 2 * T.pow(2).sum((2, 3))) * on).sum(1) / n
-        l = there + back + 0.01 * hold + 0.25 * bendy / n + 0.02 * (o.pow(2).mean((2, 3)) * on).sum(1) / n; opt.zero_grad(); l.sum().backward(); opt.step()
+        l = there + back + 0.01 * hold + stiffness * bendy / n + 0.02 * (o.pow(2).mean((2, 3)) * on).sum(1) / n; opt.zero_grad(); l.sum().backward(); opt.step()
     e = torch.cdist(X[..., :2], m); e = e + (W[:, None] == 0) * big; return z.detach(), (e.amin(2).mean(1) + (e.amin(1) * W).sum(1) / W.sum(1).clamp(min=1e-4)).detach()
 if __name__ == '__main__':
     part, parts = int(sys.argv[1]), int(sys.argv[2]); d = np.load('data/strokes.npz'); j = {}

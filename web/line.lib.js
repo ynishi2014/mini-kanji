@@ -10,7 +10,8 @@
 function core() {
 /*CORE*/
 /*LINEONLY*/
-return freeReader({ ...engine("/*MODEL*/", "/*WASM*/"), same: /*SAME*/, small: /*SMALL*/, sizes: /*SIZES*/, geo: from64("/*GEO*/"), lm: lineReader(from64("/*LM*/")) });
+const wasm = "/*WASM*/";
+return freeReader({ ...engine("/*MODEL*/", wasm), same: /*SAME*/, small: /*SMALL*/, sizes: /*SIZES*/, geo: from64("/*GEO*/"), lm: lineReader(from64("/*LM*/"),.7,-9,8,from64(wasm)) });
 }
 export function createLineReader({ background = true } = {}) {
   const R = backReader(`${serve};const FR = (${core})()`, core, !background);

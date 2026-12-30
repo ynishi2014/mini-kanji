@@ -10,6 +10,7 @@
 export function createCharReader() {
   const E = engine("/*MODEL*/", "/*WASM*/"), R = charReader({ ...E, same: /*SAME*/, small: /*SMALL*/ });
   return { engine: E.name, read(strokes, { frame, allow } = {}) {
-    if (!strokes.length) return []; const [a, b, c, d] = box(strokes), side = Math.max(c - a, d - b, 1e-3) / .8, [x, y, z] = frame || [(a + c - side) / 2, (b + d - side) / 2, side], S = strokes.map(s => s.map(p => [(p[0] - x) / z, (p[1] - y) / z])), r = R.only(R.read(S), allow), p = new Map(); for (const [k, v] of R.cands(r, S, allow)) p.set(k, Math.exp(v)); return R.names(r, S, allow).map(k => ({ char: k, score: p.get(k) ?? 0 }));
+    if (!strokes.length) return []; const [a, b, c, d] = box(strokes), side = Math.max(c - a, d - b, 1e-3) / .8, [x, y, z] = frame || [(a + c - side) / 2, (b + d - side) / 2, side], S = strokes.map(s => s.map(p => [(p[0] - x) / z, (p[1] - y) / z])), r = R.only(R.read(S), allow);
+    return R.cands(r,S,allow,false,!!frame).map(([char,value])=>({char,score:Math.exp(value)}));
   } };
 }

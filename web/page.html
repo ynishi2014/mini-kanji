@@ -36,10 +36,10 @@ canvas{display:block;width:100%;aspect-ratio:1;background:var(--paper);border:1p
 /*CORE*/
 /*CHARJS*/
 /*LINEJS*/
-const SMALL=/*SMALL*/,SAME=/*SAME*/,MODEL="/*MODEL*/",WASM="/*WASM*/",LM="/*LM*/",makeLine=()=>freeReader({...engine(MODEL,WASM),same:SAME,small:SMALL,sizes:/*SIZES*/,geo:from64("/*GEO*/"),lm:lineReader(from64(LM))});
+const SMALL=/*SMALL*/,SAME=/*SAME*/,MODEL="/*MODEL*/",WASM="/*WASM*/",LM="/*LM*/",makeLine=()=>freeReader({...engine(MODEL,WASM),same:SAME,small:SMALL,sizes:/*SIZES*/,geo:from64("/*GEO*/"),lm:lineReader(from64(LM),.7,-9,8,from64(WASM))});
 </script><script>
-let LR,EN,K,CR;function warm(){if(EN)return;LR=lineReader(from64(LM));EN=engine(MODEL,WASM);K=EN.classes;CR=charReader({...EN,same:SAME,small:SMALL})}      // only when a box is written in; writing on has its own reader in the background
-const $=i=>document.getElementById(i),read=s=>CR.read(s);
+let LR,EN,K,CR;function warm(){if(EN)return;LR=lineReader(from64(LM),.7,-9,8,from64(WASM));EN=engine(MODEL,WASM);K=EN.classes;CR=charReader({...EN,same:SAME,small:SMALL})}      // only when a box is written in; writing on has its own reader in the background
+const $=i=>document.getElementById(i),read=s=>CR.read(s,!!test||!J());
 const IN={all:()=>true,hira:c=>c>='ぁ'&&c<='ゖ',kata:c=>c>='ァ'&&c<='ー',num:c=>c>='0'&&c<='9',let:c=>/^[A-Za-z]$/.test(c),sym:c=>!/^[0-9A-Za-zぁ-ゖァ-ヶ一-龥𠮟〇]$/u.test(c)};let mode='all';
 const allow=()=>mode=='all'?undefined:IN[mode],only=r=>CR.only(r,allow()),names=(r,S)=>CR.names(r,S,allow()),cands=(r,S)=>CR.cands(r,S,allow());
 function look(all,S,m){const k=mode;mode=m;const n=names(only(all),S);mode=k;return n}
@@ -48,21 +48,48 @@ function draw(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(cv.w
   g.strokeStyle=q.getPropertyValue('--line');g.lineWidth=.003;g.setLineDash([.02,.02]);g.beginPath();g.moveTo(.5,0);g.lineTo(.5,1);g.moveTo(0,.5);g.lineTo(1,.5);g.stroke();g.setLineDash([]);
   g.strokeStyle=q.color;g.lineWidth=.022;g.lineCap=g.lineJoin='round';for(const s of S){g.beginPath();g.moveTo(...s[0]);for(const p of s)g.lineTo(...p);g.lineTo(s[s.length-1][0]+1e-4,s[s.length-1][1]);g.stroke()}}
 function show(){draw();const B=$('cand');B.innerHTML='';$('undo').disabled=!S.length&&!(J()&&L.length);$('undo').textContent=S.length||!J()?'1画戻す':'1字戻す';$('clear').disabled=$('next').disabled=!S.length;if(!S.length||test){for(let i=0;i<8;i++)B.append(Object.assign(document.createElement('button'),{disabled:true}));if(!test)$('info').textContent=J()?'枠の中に1文字ずつ書いて「次の字へ」。書き終わった字も、後ろの字を見て読み直します':'枠の中に1文字ずつ、大きく書いてください';return}
-  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of J()?ranked(r,S):names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`1番目の候補の確信度 ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${EN.name}）`}
+  const t=performance.now(),r=only(read(S)),ms=performance.now()-t;for(const c of J()?ranked(r,S):names(r,S)){const b=document.createElement('button');b.textContent=c;b.onclick=()=>put(c);B.append(b)}$('info').textContent=`字形だけで選んだ候補のスコア ${Math.round(r[0][1]*100)}％・計算 ${ms.toFixed(0)}ミリ秒（${EN.name}）`}
 function put(c){if(J()){L.push({c:[[c,0]],fixed:c});S=[];text();return show()}$('out').value+=c;S=[];show()}
 // Reading a line: every written character keeps its candidates; the whole line is read again with the text model (lm.js) after each one
 let L=[],base='';const J=()=>$('joint').checked,line=()=>LR.best(L,base),text=()=>{$('out').value=base+(L.length?line().join(''):'')};
-function ranked(r,S){const prev=[...base,...(L.length?line():[])],ctx=prev.slice(-LR.k).map(c=>LR.ID.get(c)||0);while(ctx.length<LR.k)ctx.unshift(0);const lp=LR.logp(ctx);return cands(r,S).map(([c,v])=>[c,v+.7*(LR.ID.get(c)?lp[LR.ID.get(c)]:-9)]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(v=>v[0])}
+function ranked(r,S){return LR.best([...L,{c:cands(r,S),fixed:null}],base,8)}
 const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
-cv.onpointerdown=e=>{if(e.button)return;cv.setPointerCapture(e.pointerId);cur=[at(e)];S.push(cur);draw()};
-cv.onpointermove=e=>{if(!cur)return;for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e])cur.push(at(q));draw()};
-cv.onpointerup=cv.onpointercancel=()=>{if(cur){cur=null;show()}};
+// A release may contain the final position even when there was no last
+// pointermove. Don't extend a tap or add coordinates from a cancellation.
+function finishStroke(stroke,e,point) {
+  if(e.type!='pointerup'||!Number.isFinite(e.clientX+e.clientY))return false;
+  const p=point(e),q=stroke[stroke.length-1];
+  const d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+  if(!Number.isFinite(d)||d<.0001)return false;
+  if(d>.2){
+    const r=e.currentTarget.getBoundingClientRect(),pad=.08*r.height;
+    if((e.clientX==0&&e.clientY==0)||e.clientX<r.left-pad||e.clientX>r.right+pad||
+       e.clientY<r.top-pad||e.clientY>r.bottom+pad)return false;
+  }
+  stroke.push(p);return true;
+}
+cv.onpointerdown=e=>{
+  if(e.button||cur)return;
+  cv.setPointerCapture(e.pointerId);
+  cur=[at(e)];cur.id=e.pointerId;S.push(cur);draw();
+};
+cv.onpointermove=e=>{
+  if(!cur||e.pointerId!=cur.id)return;
+  const points=e.getCoalescedEvents?.()||[];
+  for(const q of points.length?points:[e])cur.push(at(q));
+  draw();
+};
+cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
+  if(!cur||e.pointerId!=cur.id)return;
+  finishStroke(cur,e,at);cur=null;show();
+};
+
 $('undo').onclick=()=>{if(S.length)S.pop();else if(J()&&L.length){L.pop();text()}show()};$('out').oninput=()=>{base=$('out').value;L=[]};$('joint').onchange=()=>{base=$('out').value;L=[];show()};$('clear').onclick=()=>{S=[];show()};
 $('next').onclick=()=>{if(!S.length)return;if(!test&&J()){L.push({c:cands(only(read(S)),S),fixed:null});S=[];text();return show()}if(!test)return put(names(only(read(S)),S)[0]);
   const all=read(S),c=test.q[test.i],w=(SAME.find(g=>g.includes(c))||c)[0],n=look(all,S,mode);test.a.push({want:c,top:n,rank:n.indexOf(c)+1||99,rankAll:look(all,S,'all').indexOf(c)+1||99,shape:only(all).findIndex(v=>v[0]==w)+1,strokes:S.map(s=>s.map(p=>p.map(v=>+v.toFixed(4))))});S=[];test.i++;ask()};
 function ask(){if(test.i<test.q.length){$('want').textContent=test.q[test.i];$('left').textContent=`${IN.let(test.q[test.i])?(test.q[test.i]<'a'?'（大文字）':'（小文字）'):''}を、普段の書き方で書いてください（${test.i+1}/${test.q.length}）`;show();return}
   const a=test.a,k=n=>a.filter(v=>v.rank<=n).length,bad=a.filter(v=>v.rank>1).map(v=>`${v.want}→${v.top[0]}`);test=null;document.body.className='';show();$('test').textContent='もう一度測る';$('info').innerHTML='';$('info').append(`${a.length}字中 ${k(1)}字が1番目で正解（${Math.round(k(1)/a.length*100)}％）、候補8個の中なら ${k(8)}字。`+(mode=='all'?'':`「すべて」から選んだ場合は ${a.filter(v=>v.rankAll==1).length}字。`)+(bad.length?`間違い：${bad.join('、')}`:''));
-  if(location.protocol=='http:')fetch('/save',{method:'POST',body:JSON.stringify({agent:navigator.userAgent,mode,answers:a})}).then(r=>{if(r.ok)$('info').append('（記録を保存しました）')}).catch(()=>{})}
+}
 $('test').onclick=()=>{if(test){test=null;document.body.className='';S=[];$('test').textContent='試し書きで正解率を測る';show();return}
   const pick=(s,n)=>{s=[...s];const o=[];while(o.length<n)o.push(...s.splice(Math.random()*s.length|0,1));return o},of=(a,b)=>K.filter(c=>c>=a&&c<=b);
   const base='あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん',Q={hira:()=>pick(base,46),kata:()=>pick([...base].map(c=>String.fromCharCode(c.charCodeAt(0)+96)),46),num:()=>pick('01234567890123456789',20),let:()=>pick([...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'],40),sym:()=>pick([...'「」()[]!?:;<>+-=×÷%¥$@#&*~/〒→←↑↓○△□☆※…々、。'],30)};
@@ -81,7 +108,7 @@ function tell(){const a=$('said'),b=$('alt');$('back').disabled=$('wipe').disabl
   if(!res||!res.text){a.textContent='';a.append(Object.assign(document.createElement('span'),{textContent:W.length?'':'下の枠に、左から右へ続けて書いてください'}));return paint()}
   while(a.lastChild&&(a.lastChild.tagName!='BUTTON'||a.children.length>res.chars.length))a.lastChild.remove();                 // only what changed is touched
   res.chars.forEach((c,i)=>{let t=a.children[i];if(!t){t=document.createElement('button');t.onclick=()=>{sel=sel==i?-1:i;tell()};a.append(t)}if(t.textContent!=c.c)t.textContent=c.c;t.setAttribute('aria-pressed',i==sel)});if(sel<0)a.scrollLeft=1e6;
-  if(sel>=0){const n=sel,q=res;BR.others(n).then(l=>{if(sel!=n||res!=q||!l)return;b.innerHTML='';for(const v of l.slice(0,10)){const t=document.createElement('button');t.textContent=v.text;t.onclick=()=>{const on=new Set(v.fixed.flatMap(f=>f.strokes));fix=[...fix.filter(f=>!f.strokes.some(k=>on.has(k))),...v.fixed];sel=-1;again()};b.append(t)}})}
+  if(sel>=0){const n=sel,q=res;BR.others(n).then(l=>{if(sel!=n||res!=q||!l)return;b.innerHTML='';for(const v of l.slice(0,10)){const t=document.createElement('button');t.textContent=v.text;t.onclick=()=>{const on=new Set(v.fixed.flatMap(f=>f.strokes));fix=[...fix.filter(f=>!f.strokes.some(k=>on.has(k))),...v.fixed.map(f=>({...f,at:W.length}))];sel=-1;again()};b.append(t)}})}
   paint()}
 function again(){const n=++turn;if(!W.length){res=null;shown=n;tell();$('hint').textContent='右端まで書くと紙が左へ動きます。青い線は文字の区切りです';return}
   $('back').disabled=$('wipe').disabled=$('take').disabled=false;latest=BR.read(W,{before:$('out').value,fixed:fix}).then(r=>{if(!r||n<shown)return;shown=n;res=r;if(pen){res.chars.length&&(late=true);return}tell();$('hint').textContent=`読み直し ${r.ms.toFixed(0)}ミリ秒${r.engine=='JavaScript'?'（JavaScript）':''}。違う字は、押すと直せます`})}
@@ -89,7 +116,7 @@ let late=false;                                                // an answer that
 function slide(to){cancelAnimationFrame(move);if(still.matches){off=to;return paint()}const a=off,t0=performance.now(),f=t=>{const k=Math.max(0,Math.min(1,(t-t0)/180));off=a+(to-a)*k*(2-k);paint();if(k<1)move=requestAnimationFrame(f)};move=requestAnimationFrame(f)}
 sh.onpointerdown=e=>{if(e.button||pen)return;clearTimeout(wait);cancelAnimationFrame(move);sh.setPointerCapture(e.pointerId);rect=sh.getBoundingClientRect();if(sel>=0){sel=-1;tell()}pen=[spot(e)];pen.id=e.pointerId;W.push(pen);paint()};
 sh.onpointermove=e=>{if(!pen||e.pointerId!=pen.id)return;const c=e.getCoalescedEvents?.()??[];sg.beginPath();sg.moveTo(...pen[pen.length-1]);for(const q of c.length?c:[e]){const v=spot(q);pen.push(v);sg.lineTo(v[0],v[1])}sg.stroke()};      // only the new piece is drawn
-sh.onpointerup=sh.onpointercancel=e=>{if(!pen||e.pointerId!=pen.id)return;const x=pen.map(p=>p[0]);pen.r=[Math.min(...x),Math.max(...x)];pen=null;if(late){late=false;tell()}else if(x.length<3)paint();again();wait=setTimeout(()=>{if(!pen&&W.length&&end()-off>.72*wide())slide(end()-.25*wide())},350)};
+sh.onpointerup=sh.onpointercancel=sh.onlostpointercapture=e=>{if(!pen||e.pointerId!=pen.id)return;const finished=finishStroke(pen,e,spot),x=pen.map(p=>p[0]);pen.r=[Math.min(...x),Math.max(...x)];pen=null;if(late){late=false;tell()}else if(finished||x.length<3)paint();again();wait=setTimeout(()=>{if(!pen&&W.length&&end()-off>.72*wide())slide(end()-.25*wide())},350)};
 $('back').onclick=()=>{W.pop();fix=fix.filter(f=>!f.strokes.includes(W.length));sel=-1;res=null;again();const to=W.length?Math.max(0,Math.min(off,end()-.3*wide())):0;if(to!=off)slide(to);else paint()};
 const fresh=()=>{clearTimeout(wait);cancelAnimationFrame(move);W=[];fix=[];off=0;sel=-1;res=null;again()};$('wipe').onclick=fresh;$('take').onclick=async()=>{await latest;if(!res||!W.length)return;$('out').value+=res.text;base=$('out').value;L=[];fresh()};
 function way(w){document.body.dataset.way=w;for(const b of $('way').children)b.setAttribute('aria-pressed',b.dataset.w==w);base=$('out').value;L=[];if(w=='on'){BR=BR||backReader($('engine').textContent+';const FR=makeLine()',makeLine);again()}else{warm();show()}}
