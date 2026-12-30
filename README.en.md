@@ -15,7 +15,8 @@ A very small model that reads handwritten characters from pen strokes on a scree
 
 - **It reads 6,377 kanji instead of 2,136**, including those in names of people and places such as 伊, 彦 and 翔. The character model grew from 215 KB to 415 KB for this.
 - **It no longer uses the direction of the pen.** A shape is judged only by where there is ink. Models of the same size and training, trained twice each with and without direction, showed no difference in accuracy.
-- Results on the version 4 tests (which contain none of the added kanji) are about the same. Reading of kanji did not suffer from having three times as many candidates. **Digits became slightly worse:** 5 is sometimes read as S, and 9 as 5.
+- Results on the version 4 tests (which contain none of the added kanji) are about the same. Reading of kanji did not suffer from having three times as many candidates.
+- Digits fall from 99.31% to 98.56% in the table for reading a line together. That test repeats only 160 drawings of digits, so we also compared lines of digits made from other drawings (about 42,000 characters): version 4 made 518 errors and version 5 made 397. Characters of similar shape, such as 5 and S, are still confused at times.
 
 | Task | Characters | Version 4 | Version 5 |
 | --- | --- | --- | --- |
